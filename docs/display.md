@@ -2,7 +2,7 @@
 
 ## Canvas
 
-576x288 pixels. Coordinate system: origin (0, 0) at top-left, X right, Y down. Green micro-LED display – all colours are converted to 4-bit greyscale (16 levels of green) by the host app before transmission. Border colour ranges vary slightly by container type (0–15 for list, 0–16 for text).
+576x288 pixels. Coordinate system: origin (0, 0) at top-left, X right, Y down. Green micro-LED display – all colours are converted to 4-bit greyscale (16 levels of green) by the host app before transmission. Border colour (`borderColor`) uses the 0–15 greyscale range on both text and list containers.
 
 ## Container model
 
@@ -40,22 +40,30 @@ Text, list and image containers accept an optional `zOrderIndex` (SDK 0.0.12+) i
 Violations are caught by the SDK before reaching the glasses: it logs an `EvenHubPageContainerValidationErrorCode`, `createStartUpPageContainer` returns `invalid` (1) and `rebuildPageContainer` returns `false`.
 
 ```typescript
-await bridge.createStartUpPageContainer({
+import {
+  CreateStartUpPageContainer,
+  ImageContainerProperty,
+  TextContainerProperty,
+} from '@evenrealities/even_hub_sdk'
+
+await bridge.createStartUpPageContainer(new CreateStartUpPageContainer({
   containerTotalNum: 2,
-  imageObject: [{
+  imageObject: [new ImageContainerProperty({
     xPosition: 144, yPosition: 72, width: 288, height: 144,
     containerID: 1, containerName: 'backdrop',
     zOrderIndex: 1, // back
-  }],
-  textObject: [{
+  })],
+  textObject: [new TextContainerProperty({
     xPosition: 168, yPosition: 112, width: 240, height: 64,
     containerID: 2, containerName: 'caption',
     content: 'Now playing',
     isEventCapture: 1,
     zOrderIndex: 2, // front
-  }],
-})
+  })],
+}))
 ```
+
+The SDK's TypeScript signatures (0.0.16) expect class instances at every level. Plain object literals, as in some official examples, fail `tsc` in strict mode because they lack the classes' `toJson()` method.
 
 ## Border and decoration
 
@@ -64,9 +72,11 @@ Available on list and text containers (not images):
 | Property | Type | Range | Notes |
 |---|---|---|---|
 | `borderWidth` | number | 0–5 | 0 = no border |
-| `borderColor` | number | 0–15 (list), 0–16 (text) | Greyscale level. Practical values: 5 is a subtle grey, 13 is brighter |
+| `borderColor` | number | 0–15 | Greyscale level (16 levels, same on text and list containers). Practical values: 5 is a subtle grey, 13 is brighter |
 | `borderRadius` | number | 0–10 | Rounded corners |
 | `paddingLength` | number | 0–32 | Uniform padding on all sides |
+
+The official table lists `borderColor` as `0–15 / 0–16`, but the official prose and glossary both say 0–15, so stay within 0–15.
 
 No background colour property. No fill colour. The only visual decoration is the border.
 
@@ -113,8 +123,8 @@ Optional on text containers and on `textContainerUpgrade` (SDK 0.0.14+). Despite
 - Containers without `isEventCapture: 1` do not receive scroll input, so overflow text will be clipped
 - `\n` works for line breaks
 - Unicode characters work (e.g. `▲`, `━`, `─`, arrows) – useful for progress bars and indicators
-- Approximate capacity: ~400–500 characters fill a full-screen (576x288) text container, depending on character width
-- No font selection, no font size – the firmware uses a single proportional font (see below)
+- Approximate capacity: ~400–500 characters fill a full-screen (576x288) text container, depending on character width; for exact fitting, measure with `@evenrealities/pretext` (see [Measuring text](#measuring-text))
+- No font selection, no font size – the firmware uses a fixed proportional font set (see below)
 - To "centre" text, you must manually pad with spaces
 
 **Partial updates via `textContainerUpgrade`:**
@@ -135,9 +145,19 @@ await bridge.textContainerUpgrade(new TextContainerUpgrade({
 
 ## Font and Unicode support
 
-The glasses firmware uses a single LVGL font baked into the firmware. There is no font selection, no font size control, and the font is **not monospaced** – different characters have different widths. Characters outside the font are silently skipped (no placeholder glyph is shown).
+The glasses firmware uses a fixed set of LVGL fonts baked into the firmware, with fallback (Latin → Cyrillic/Greek → CJK; `@evenrealities/pretext` also lists an emoji font in the chain, but the official FAQ says emoji are not supported). There is no font selection, no font size control, and the font is **not monospaced** – different characters have different widths. Characters outside the fonts are silently skipped (no placeholder glyph is shown).
 
 The glyph tables below are community findings from an early version of the Even Hub Simulator; real hardware and newer firmware may differ. The official [design guidelines](https://hub.evenrealities.com/docs/build/design-guidelines) list a smaller set of glyphs confirmed to render reliably. **Emoji are not supported.**
+
+### Measuring text
+
+Use `@evenrealities/pretext` (0.1.4) to predict layout instead of counting characters. `npm run create-app` already adds it, and the scaffold imports `getTextWidth`. The functions are:
+
+- `getTextWidth(s)` – width in px of one line, with kerning
+- `measureTextWrap(s, maxWidth)` – returns `{ lineCount, height, lineWidths }`; `height` is `lineCount × 27`
+- `pxTruncate(s, maxPx)` – cuts the text to fit and appends `...`
+
+Line height is a fixed 27 px. `maxWidth` is the inner width, so pass `containerWidth − 2 × (padding + border)`, and add `2 × (padding + border)` back to `height` to get the container height. Glyphs that are missing from the firmware fonts may measure differently. The `everything-evenhub` `font-measurement` skill covers the same ground.
 
 ### Monospace workaround with fullwidth characters
 
@@ -266,6 +286,8 @@ const MONO_CHARS =
 | ♣ | U+2663 | | ♤ | U+2664 | | ♥ | U+2665 |
 | ♧ | U+2667 | | | | | | |
 
+> ♦ (U+2666) is missing from the community table, but the official design guidelines list it among the card suits that render reliably (`♠♣♥♦`). ♢ (U+2662) is not confirmed by either source.
+
 **Typographic symbols**
 
 | Char | Code | | Char | Code | | Char | Code |
@@ -306,7 +328,7 @@ Games and diagrams:
 - `─│┌┐└┘├┤┬┴┼` – box drawing
 - `╭╮╯╰` – rounded corners
 - `★☆` – stars
-- `♠♤` `♥♡` `♣♧` – card suits (filled/empty)
+- `♠♤` `♥♡` `♣♧` `♦` – card suits (filled/empty; ♦ confirmed by the official design guidelines, ♢ unverified)
 
 ### Missing glyphs
 
@@ -389,7 +411,7 @@ new ListContainerProperty({
 - `SCROLL_TOP_EVENT` and `SCROLL_BOTTOM_EVENT` are emitted only when the user reaches the top or bottom boundary of the list (boundary events, not every scroll gesture)
 - Click events report `currentSelectItemIndex` and `currentSelectItemName` via `listEvent`
 - No custom styling per item (no per-item colours, icons, or secondary text)
-- No item height control – the firmware calculates item height from `containerHeight / itemCount`
+- No item height control – each row is a fixed 40 px tall (per Even Realities' `@evenrealities/pretext` changelog: "item count × 40px"). To fit N rows without scrolling, size the container height as `N × 40 + 2 × paddingLength`, and add `2 × borderWidth` if a border is set. Rows that don't fit scroll natively
 - Items are plain text only, single line per item
 - Cannot update list items in-place – must `rebuildPageContainer` to change items
 - No separator lines between items (border is around the whole list)
@@ -422,7 +444,7 @@ new ImageContainerProperty({
 | Speed | ~800 ms per full-screen image refresh on hardware |
 | Transfer | LZ4-compressed automatically (SDK 0.0.12+), no code change. The simulator does not decompress LZ4 – validate on hardware |
 | Startup phase | Cannot send image data during `createStartUpPageContainer` – create an empty placeholder, then update via `updateImageRawData` |
-| Tiling | If image data is smaller than the container dimensions, the hardware tiles (repeats) it – always match image size to container size |
+| Size mismatch | If an encoded image (e.g. PNG) and its container differ in size, the host cover-resizes and center-crops it to fill the container (simulator 0.9.3+ matches the glasses). Raw pixel buffers have no dimensions of their own, so send them at exactly the container's width × height; a mismatched image can come back as `imageSizeInvalid`. Send images at the container's size to avoid cropping and rescaling |
 
 **`ImageRawDataUpdate` fields:**
 - `containerID` – must match the image container
@@ -438,13 +460,12 @@ The SDK accepts multiple formats and the host app handles decoding:
 
 The host app's `imageToGray4` process handles the final conversion to 4-bit greyscale regardless of input format.
 
-**Advanced fields** (in `ImageRawDataUpdateFields`, for fragmented transfers):
-- `mapSessionId`, `mapTotalSize`, `compressMode`, `mapFragmentIndex`, `mapFragmentPacketSize`, `mapRawData`
+**`ImageRawDataUpdateFields`** (`containerID`, `containerName`, `mapSessionId`, `mapTotalSize`, `mapFragmentIndex`, `mapFragmentPacketSize`, `mapRawData`) is exported, but the SDK marks it unused/reserved and no bridge method accepts it. Always use `ImageRawDataUpdate` with `updateImageRawData`. Fragmentation and compression (LZ4, SDK 0.0.12+) are handled internally; the SDK sets the compression mode itself, and there is no user-facing `compressMode` field.
 
 **Image processing advice:**
 - Send greyscale images – colour information is discarded by the host's 4-bit conversion
 - Do not perform 1-bit dithering in your app – the host does better 4-bit downsampling; manual Floyd-Steinberg dithering creates noisy green dots on the display
-- Match image dimensions to container dimensions to prevent tiling
+- Match image dimensions to container dimensions to avoid cropping and rescaling (and `imageSizeInvalid` for raw pixel data)
 - For best results: resize to fit container (preserve aspect ratio), centre on a black canvas (black = off on micro-LED), convert to greyscale (BT.601 luminance: `0.299R + 0.587G + 0.114B`), encode as PNG, send as `number[]` or base64
 - Keep images simple – the 4-bit conversion (16 levels) means detailed images lose quality
 - Glasses memory is limited – avoid frequent image updates

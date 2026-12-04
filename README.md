@@ -58,10 +58,32 @@ Each app is developed independently:
 cd apps/<app-name>
 npm install
 npm run dev        # Vite dev server on port 5173
-npm run emulator   # Even Hub simulator (or from the root: npm run emulator -- <app-name>)
+npm run emulator   # Even Hub simulator (needs npm run dev running)
 npm run qr         # QR code to load the app on the glasses
 npm run pack       # Build and package as .ehpk
 ```
+
+In apps with a `server/` folder (birdie, reddit-feed, this-day), `npm run dev` also prints the QR code and starts the wrangler backend on port 3001, so you don't need a separate `npm run qr`.
+
+### Running an app in the simulator
+
+Use two terminals. First start the app's dev server:
+
+```bash
+cd apps/<app-name>
+npm run dev
+```
+
+Then open the simulator from the repo root, passing the app name after `--`:
+
+```bash
+npm run emulator -- <app-name>   # e.g. npm run emulator -- blackjack
+npm run emulator -- --list       # list the available apps
+```
+
+It polls `http://127.0.0.1:5173/` for up to 30 s and exits with "Timed out waiting for …" if the dev server doesn't answer, so start `npm run dev` first. Then it opens the simulator window. With no app name it uses the `APP_NAME` environment variable, or asks you to pick from a numbered list (if only one app exists it uses that one). `PORT` (default 5173), `SIM_HOST` (default 127.0.0.1) and `URL` (full URL) override the address. It warns you to start a backend yourself only when the app has a `server/package.json`. No current app has one: birdie, reddit-feed and this-day keep their backend in `server/` without its own `package.json`, and their `npm run dev` already starts it on port 3001. See [docs/simulator.md](./docs/simulator.md) for options and the automation API.
+
+Both forms of `npm run emulator` run `npx evenhub-simulator` inside the app folder, so they use the simulator version in that app's devDependencies, not the global install. The existing apps pin `^0.6.2` or `^0.7.x`, and those ranges never resolve to 0.9. The global install is only used when the app's dependencies are not installed. To get 0.9.x features such as the contextual menu and long press, update the app with `npm i -D @evenrealities/evenhub-simulator@latest`, or run the global binary directly: `evenhub-simulator http://localhost:5173/`.
 
 Upload, beta testing and submission: see [docs/packaging.md](./docs/packaging.md) and [docs/submission.md](./docs/submission.md).
 

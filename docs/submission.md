@@ -34,7 +34,7 @@ A published version is permanent: you can't edit its manifest, replace its `.ehp
 
 - `package_id`: reverse-domain, lowercase, no hyphens/underscores, ≥ 2 segments, each starting with a letter.
 - `edition` is `"202601"`; `version` is plain `x.y.z`.
-- `name` ≤ 20 characters and **must not contain "Even"** (auto-rejected as impersonation).
+- `name` ≤ 20 characters and **must not contain "Even" in any letter case** (e.g. "EvenDoc Reader", "Even Bible"; auto-rejected as first-party impersonation unless the app is officially affiliated with written approval).
 - `min_sdk_version` present (current review floor: `0.0.14`).
 - `entrypoint` exists in the build.
 - `permissions` is an array of `{ name, desc }` (+ `whitelist` for network) and **every permission is used in code** (`location` ↔ location APIs, `album` ↔ `pickImageFromAlbum`, `camera` ↔ `captureImageFromCamera`, `g2-microphone` / `phone-microphone` ↔ `audioControl` source).

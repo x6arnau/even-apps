@@ -1,6 +1,6 @@
 # Contextual menu
 
-Requires **SDK 0.0.14+** and **Even App 2.2.9+**. On older apps the menu declaration is silently ignored; packing against SDK 0.0.14+ makes the CLI stamp the 2.2.9 floor, so those users are asked to update instead.
+Requires **SDK 0.0.14+** and **Even App 2.2.9+**. On older apps the menu declaration is silently ignored. When you pack, the CLI stamps the floor published by the SDK you built against: 2.2.9 for SDK 0.0.14, and 2.2.10 for 0.0.15+ (this repo pins 0.0.16). That floor is always at least 2.2.9, so those users are asked to update instead.
 
 The glasses OS raises a contextual menu when the user taps and then long-presses. An app can add its own **action items** to it. The user picks one, the app receives one event, and the menu closes.
 
@@ -22,22 +22,35 @@ Don't count rows or rely on positions: the system items can change between firmw
 Attach `menuObject` to `createStartUpPageContainer` or `rebuildPageContainer`. The OS keeps it and renders it without waking your WebView.
 
 ```typescript
-await bridge.createStartUpPageContainer({
-  containerTotalNum: 1,
-  textObject: [{
-    xPosition: 0, yPosition: 0, width: 576, height: 288,
-    containerID: 1, containerName: 'main',
-    content: 'Timer running',
-    isEventCapture: 1,
-  }],
-  menuObject: {
-    menuItems: [
-      { itemName: 'Restart', itemID: 1 },
-      { itemName: 'Recenter', itemID: 2 },
+import {
+  CreateStartUpPageContainer,
+  TextContainerProperty,
+  MenuContainerProperty,
+  MenuItemProperty,
+} from '@evenrealities/even_hub_sdk'
+
+await bridge.createStartUpPageContainer(
+  new CreateStartUpPageContainer({
+    containerTotalNum: 1,
+    textObject: [
+      new TextContainerProperty({
+        xPosition: 0, yPosition: 0, width: 576, height: 288,
+        containerID: 1, containerName: 'main',
+        content: 'Timer running',
+        isEventCapture: 1,
+      }),
     ],
-  },
-})
+    menuObject: new MenuContainerProperty({
+      menuItems: [
+        new MenuItemProperty({ itemName: 'Restart', itemID: 1 }),
+        new MenuItemProperty({ itemName: 'Recenter', itemID: 2 }),
+      ],
+    }),
+  }),
+)
 ```
+
+The SDK's TypeScript signatures take class instances (`CreateStartUpPageContainer`, `RebuildPageContainer`, `MenuContainerProperty`, `MenuItemProperty`, …). The official docs show plain object literals, but those fail strict `tsc` (missing `toJson`), and apps here build with `tsc && vite build`. Wrap every nested object with `new …`. The same applies to `rebuildPageContainer(new RebuildPageContainer({ …, menuObject: new MenuContainerProperty({ … }) }))`.
 
 | Field | Rules |
 |---|---|
@@ -91,4 +104,4 @@ Checked by the SDK before anything is sent; on failure `createStartUpPageContain
 
 ## Testing
 
-Simulator 0.9.0+ draws and navigates the menu. With the automation API: `POST /api/input {"action":"context_menu"}` toggles it, `up`/`down` move focus, `click` fires `menuItemClickEvent`. The simulator can't show which system items a given firmware adds – check on hardware.
+Simulator 0.9.0+ draws and navigates the menu. With the automation API: `POST /api/input {"action":"context_menu"}` toggles it, `up`/`down` move focus, `click` fires `menuItemClickEvent`. Two simulator gotchas for scripts: `context_menu` toggles, so a blind second send closes the menu instead of reopening it (track the state or check the framebuffer between sends). And a `rebuildPageContainer` underneath an open menu does not dismiss it – the overlay stays up and can still show the old items, so close and reopen the menu before asserting on a new `menuObject`. The simulator can't show which system items a given firmware adds – check on hardware.

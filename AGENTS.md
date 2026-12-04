@@ -59,13 +59,15 @@ Root scripts:
 | Command                          | What it does                                                   |
 | -------------------------------- | -------------------------------------------------------------- |
 | `npm run create-app`             | Interactive scaffold of a new app under `apps/` (see below)    |
-| `npm run emulator -- <app-name>` | Waits for the app's dev server (start `npm run dev` in the app first), then opens the Even Hub simulator on it |
+| `npm run emulator -- <app-name>` | Waits up to 30 s for the app's dev server (start `npm run dev` in the app first; it exits with an error on timeout), then opens the Even Hub simulator on it. With no name it uses env `APP_NAME`, the only app, or an interactive picker; env `PORT`, `SIM_HOST`, `URL` override the address |
 | `npm run emulator -- --list`     | Lists apps available under `apps/`                             |
 | `npm run update`                 | `git submodule update --remote --merge` for every app          |
 
 ### Submodule ownership
 
 The apps currently in `apps/` (birdie, blackjack, phase, reddit-feed, smokeless, the-void, this-day) are submodules of repositories owned by **plungarini** (the original author of this monorepo). This fork (`x6arnau/even-apps`) can pull them but cannot push to them. To modify one, fork its repo to `x6arnau` and update its URL in `.gitmodules`. New apps go under `x6arnau`.
+
+These apps predate the current manifest and packaging rules, so don't use their `app.json` or `package.json` as a template, and don't "fix" them unless asked. Known gaps: `min_sdk_version` is `0.0.9`/`0.0.10` (below the `0.0.14` review floor); the SDK uses a caret range (`^0.0.9`/`^0.0.10`) instead of an exact pin; `min_app_version` is hand-set (`2.1.1`, or `0.1.0` in this-day); the networked apps (birdie, reddit-feed, smokeless, the-void, this-day) declare `network` without a `whitelist`; the CLI devDependency is `^0.1.11`–`^0.1.13` and `pack` omits `--sdk-ver`. Before re-submitting one (when asked), bring it in line with the rules below.
 
 ---
 
@@ -80,6 +82,10 @@ The apps currently in `apps/` (birdie, blackjack, phase, reddit-feed, smokeless,
 | Web UI kit (community) | `even-toolkit`         | `1.7.7`                    |
 
 Check current versions with `npm view <package> version` before pinning. The official docs recommend an **exact pin** of the SDK for shipped apps (`"0.0.16"`, not `^0.0.16`) and reading the [changelog](https://hub.evenrealities.com/docs/reference/changelog) before every bump.
+
+With SDK 0.0.16 packed via `--sdk-ver 0.0.16`, the CLI stamps an Even App floor of **2.2.10** (raised in SDK 0.0.15; check with `npm view @evenrealities/even_hub_sdk@<ver> minAppVersion`). Users on Even App 2.2.9 are blocked at open.
+
+Use `@evenrealities/pretext` (`getTextWidth`, `measureTextWrap`, `pxTruncate`; fixed 27 px line height) to measure text against the glasses font instead of counting characters. See `docs/display.md` (font section).
 
 ### Frameworks
 
@@ -149,12 +155,20 @@ git commit -m "feat(submodules): add <app-name> as submodule"
 ├── package.json
 ├── vite.config.ts
 ├── tsconfig.json
+├── .gitignore
+├── README.md
 ├── public/
-│   └── icon.png        # 24×24 app icon (see icon rules in docs/submission.md)
+│   └── icon.png        # 24×24 1-bit icon (transparent or #F4F4F4). NOT scaffolded: add before publishing (see docs/submission.md#icon-rules); used by evenhub create --icon
 ├── src/
-│   └── main.ts         # Bootstrap: await waitForEvenAppBridge() before any SDK call
+│   ├── main.tsx        # React entry (phone UI); side-effect-imports ./glasses-main
+│   ├── App.tsx         # Web UI (even-toolkit/web)
+│   ├── app.css
+│   ├── glasses-main.ts # HUD bootstrap: await waitForEvenAppBridge() before any SDK call, wires events
+│   └── glasses/        # types.ts, utils.ts, view.ts, session.ts (plain TS, no React)
 └── server/             # Optional backend (own package.json) — e.g. an API proxy
 ```
+
+This is the `npm run create-app` layout. Apps from the official templates (Option B), and older vanilla apps such as reddit-feed, use a single `src/main.ts` that awaits `waitForEvenAppBridge()` itself.
 
 ### `app.json` manifest
 
@@ -294,9 +308,11 @@ import { OsEventTypeList } from '@evenrealities/even_hub_sdk';
 
 bridge.onEvenHubEvent((event) => {
 	// Contextual-menu selection (SDK 0.0.14+) — independent of isEventCapture
-	if (event.menuItemClickEvent) return handleMenu(event.menuItemClickEvent.itemID);
+	const menuItemID = event.menuItemClickEvent?.itemID; // itemID is optional in the SDK types
+	if (menuItemID !== undefined) return handleMenu(menuItemID);
 
-	// Long press (SDK 0.0.14+) — always on sysEvent
+	// Long press (SDK 0.0.14+) — always on sysEvent. The SDK 0.0.15+ changelog says it keeps
+	// eventSource (right temple / ring / left temple); the official docs say it's absent, so don't rely on it.
 	const sysType = event.sysEvent?.eventType;
 	if (sysType === OsEventTypeList.LONG_PRESS_EVENT) return onLongPressStart();
 	if (sysType === OsEventTypeList.LONG_PRESS_RELEASE_EVENT) return onLongPressEnd();
@@ -343,17 +359,28 @@ await bridge.textContainerUpgrade(
 ### Contextual menu (SDK 0.0.14+, Even App 2.2.9+)
 
 ```typescript
-await bridge.rebuildPageContainer({
-	containerTotalNum: 1,
-	textObject: [/* ... */],
-	menuObject: {
-		menuItems: [
-			{ itemName: 'Restart', itemID: 1 }, // itemID ≥ 1, unique; itemName ≤ 32 UTF-8 bytes
-			{ itemName: 'Skip', itemID: 2 },
-		],
-	},
-});
+import {
+	RebuildPageContainer,
+	TextContainerProperty,
+	MenuContainerProperty,
+	MenuItemProperty,
+} from '@evenrealities/even_hub_sdk';
+
+await bridge.rebuildPageContainer(
+	new RebuildPageContainer({
+		containerTotalNum: 1,
+		textObject: [new TextContainerProperty({ /* ... */ })],
+		menuObject: new MenuContainerProperty({
+			menuItems: [
+				new MenuItemProperty({ itemName: 'Restart', itemID: 1 }), // itemID ≥ 1, unique; itemName ≤ 32 UTF-8 bytes
+				new MenuItemProperty({ itemName: 'Skip', itemID: 2 }),
+			],
+		}),
+	}),
+);
 ```
+
+SDK methods take class instances (`new RebuildPageContainer(...)`, `new MenuItemProperty(...)`, etc.); plain object literals fail strict `tsc` (missing `toJson`), which breaks `npm run build` (`tsc && vite build`).
 
 Up to 10 items. Re-send `menuObject` on **every** rebuild that should keep the menu — omitting it clears your items. See `docs/contextual-menu.md`.
 
@@ -468,7 +495,7 @@ npm install --save-exact @evenrealities/even_hub_sdk@<version>
 npm install -D @evenrealities/evenhub-cli@latest @evenrealities/evenhub-simulator@latest
 ```
 
-3. Set `min_sdk_version` in `app.json` to the version that introduced the newest API you use (bumping it strands users on older firmware), and pass the same SDK version to `evenhub pack --sdk-ver`.
+3. Update `--sdk-ver` in the app's `pack` script to the SDK you just installed (`npm list @evenrealities/even_hub_sdk`), because the CLI stamps that release's `min_app_version` floor. Set `min_sdk_version` in `app.json` to the installed SDK as well (the repo default and the safe choice). Lower it only deliberately, to the version that introduced the newest API you use. Raising it strands users on older firmware.
 4. Test in the simulator, then on hardware, then as a beta build.
 
 ---
@@ -481,6 +508,7 @@ The repo ships its Claude Code configuration in `.claude/settings.json` (committ
   - Manual install if needed: `claude plugin marketplace add even-realities/everything-evenhub --scope project` then `claude plugin install everything-evenhub@everything-evenhub --scope project`.
   - **Repo conventions win over the plugin:** create apps with `npm run create-app` (not the `quickstart`/`template` skills, which don't register submodules or follow this repo's two-layer layout), and follow this file for git rules.
   - Use `sdk-reference`, `cli-reference`, `glasses-ui`, `handle-input`, `font-measurement` and `design-guidelines` freely for API lookups and UI work.
+  - Don't trust `background-state`'s API: it imports `setBackgroundState`/`onBackgroundRestore`, which SDK 0.0.16 does not export, so the code won't compile. Persist important state to `localStorage` eagerly and rebuild on relaunch (see `docs/background-lifecycle.md`). `widgets` and `notifications` are newer than the official docs: they need Even Realities App 2.5.0+ and SDK 0.0.16+, use a `widget/manifest.json` flow the docs don't cover yet, and the simulator can't preview them. Use them only when the user asks, and check the installed SDK `.d.ts` before relying on any API a skill names.
 
 Machine prerequisites (once per computer):
 

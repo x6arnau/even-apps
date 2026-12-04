@@ -21,7 +21,9 @@ In this repo:
 | Command | Where | What it does |
 |---|---|---|
 | `npm run emulator` | inside `apps/<app>` | `npx evenhub-simulator http://localhost:5173/` |
-| `npm run emulator -- <app>` | repo root | Waits for the app's dev server, then opens the simulator (`--list` lists apps; env `PORT`, `SIM_HOST`, `URL`) |
+| `npm run emulator -- [app]` | repo root | Polls the app's dev server (default `http://127.0.0.1:5173/`) for up to 30 s, then opens the simulator. It does not start the dev server: run `npm run dev` first, or it exits with "Timed out waiting for …". With no app name it uses env `APP_NAME`, else the only app, else an interactive picker. `--list` lists apps; env `APP_NAME`, `PORT`, `SIM_HOST`, `URL`. Warns to start a backend yourself only if the app has `server/package.json` (no current app does; birdie, reddit-feed and this-day start theirs from `npm run dev`) |
+
+Both `npm run emulator` forms run `npx evenhub-simulator` inside the app folder, so they use the simulator version pinned in that app's devDependencies, not a global install (the global binary is only used when the app's dependencies are not installed). The existing apps pin `^0.7.2`/`^0.7.3`, and reddit-feed pins `^0.6.2`; those ranges can never resolve to 0.8 or 0.9, so `npm update` won't move them. With those pins you don't get `zOrderIndex` stacking (0.8.0+), `textColor` levels, the contextual menu or long press (0.9.0+), or the `long_press`/`long_press_release`/`context_menu` automation actions (0.9.0/0.9.1+); reddit-feed also lacks the automation API itself (0.7.1+). To get these features, run `npm install -D @evenrealities/evenhub-simulator@^0.9.5` inside the app (this changes the submodule; don't do it unasked), or run the global binary directly: `evenhub-simulator http://localhost:5173/`. Apps created with `scripts/create-app.js` already pin `^0.9.5`.
 
 ## Options
 
@@ -43,7 +45,7 @@ In this repo:
 ## What it simulates
 
 - Inputs in the window: up, down, click, double click, long press (hold the control or use its keyboard shortcut).
-- Text brightness (`textColor` 0–4), `zOrderIndex` stacking, the contextual menu (0.9.0+), long press (0.9.0+).
+- Text brightness (`textColor` 0–4, 0.9.0+), `zOrderIndex` stacking (0.8.0+), the contextual menu (0.9.0+), long press (0.9.0+).
 - Audio events: 16 kHz S16LE PCM, 100 ms (3 200 bytes) per event.
 
 ## Caveats
@@ -78,6 +80,9 @@ Tips for scripts and agents:
 - `context_menu` toggles the menu; then `up`/`down` move focus and `click` fires `menuItemClickEvent`.
 - Always send `long_press` and `long_press_release` as a pair.
 - Assert on the framebuffer (lit-pixel counts) rather than on timing.
+- `POST /api/input` accepts only the seven actions above; anything else returns HTTP 400 with the accepted list in the body.
+- Poll the console incrementally with `?since_id=<highest id seen>`, and keep glasses screenshots in RGBA (converting to RGB merges background and lit pixels, since both are pure green).
+- There is no shutdown endpoint: kill the simulator process yourself when done (in CI, run it under a child-process supervisor and SIGTERM it from your `afterAll` hook).
 
 Typical check loop: boot → wait for ready → screenshot + console → input → screenshot + console → assert. Good pre-submission checks: no console errors at boot, something is lit on the first screen, root double-tap shows the system exit dialog.
 

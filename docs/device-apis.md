@@ -5,7 +5,7 @@ Every API below needs `await waitForEvenAppBridge()` first. Permissions refer to
 ## Audio
 
 ```typescript
-import { AudioInputSource } from '@evenrealities/even_hub_sdk'
+import { AudioInputSource, AudioSpeakerRole } from '@evenrealities/even_hub_sdk'
 
 await bridge.audioControl(true, AudioInputSource.Glasses) // start – G2 four-mic array (default)
 await bridge.audioControl(true, AudioInputSource.Phone)   // start – phone microphone (SDK 0.0.11+)
@@ -16,6 +16,9 @@ bridge.onEvenHubEvent((event) => {
   if (!audio) return
   // audio.audioPcm: Uint8Array – PCM S16LE, 16 kHz, mono
   // audio.source: AudioInputSource.Glasses | AudioInputSource.Phone
+  // audio.direction: number | null – raw signed int16 glasses direction tag; SDK does not convert unit/range (SDK 0.0.14+)
+  // audio.speakerRole: AudioSpeakerRole.Self | .Other | .Unknown – app-side estimate (SDK 0.0.14+)
+  if (audio.speakerRole === AudioSpeakerRole.Self) { /* user's own speech */ }
 })
 ```
 
@@ -25,7 +28,7 @@ bridge.onEvenHubEvent((event) => {
 | `AudioInputSource.Phone` | `phone-microphone` | No startup-page requirement |
 
 - Format on both sources: PCM signed 16-bit little-endian, 16 kHz, mono (32 000 bytes per second). The simulator emits 100 ms (3 200 bytes) per event.
-- SDK 0.0.14+ adds `direction` (raw glasses direction tag) and `speakerRole` (`self` / `other` / `unknown`, an app-side estimate) to audio events. Phone capture and older host apps report `direction: null` and `speakerRole: unknown`.
+- SDK 0.0.14+ adds `direction` (raw signed int16 glasses direction tag; the SDK does not convert its unit or range) and `speakerRole` (`AudioSpeakerRole.Self` / `Other` / `Unknown`, an app-side estimate, not a firmware identity) to audio events. Phone capture and older host apps report `direction: null` and `speakerRole: unknown`.
 - Capture stops if the WebView is suspended. Re-enable it on foreground with the same source.
 - Capture only runs while `audioControl(true)` is active and the user granted the permission.
 
@@ -90,14 +93,15 @@ unsubscribe()
 ## Device info
 
 ```typescript
-const device = await bridge.getDeviceInfo()
+const device = await bridge.getDeviceInfo() // Promise<DeviceInfo | null>
+if (!device) return // null when no device info is available
 // device.model – DeviceModel.G1 | DeviceModel.G2 | DeviceModel.Ring1
 // device.sn – serial number (string)
 // device.status.connectType – DeviceConnectType (none/connecting/connected/disconnected/connectionFailed)
-// device.status.batteryLevel – 0-100
-// device.status.isWearing – boolean
-// device.status.isCharging – boolean
-// device.status.isInCase – boolean
+// device.status.batteryLevel?: number – 0-100 (optional)
+// device.status.isWearing?: boolean (optional)
+// device.status.isCharging?: boolean (optional)
+// device.status.isInCase?: boolean (optional)
 ```
 
 Real-time monitoring via `bridge.onDeviceStatusChanged(callback)`. Returns an unsubscribe function. The simulator does not emit status events (device and user profiles are hardcoded).
@@ -121,7 +125,7 @@ const user = await bridge.getUserInfo()
 
 ## Storage
 
-Two options, both scoped to your `package_id` (apps cannot read each other's data):
+Three options, all scoped to your `package_id` (apps cannot read each other's data):
 
 | Storage | Persistence | Use for |
 |---|---|---|

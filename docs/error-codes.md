@@ -20,7 +20,11 @@ The SDK validates pages before calling the host. On a violation it logs the code
 | `INVALID_MENU_ITEM_ID` | `itemID` is 0, negative, non-integer or outside uint32 |
 | `DUPLICATE_MENU_ITEM_ID` | The same `itemID` used twice |
 | `INVALID_MENU_ITEM_NAME` | `itemName` longer than 32 UTF-8 bytes |
-| (z-order violations) | `zOrderIndex` set on some but not all containers, or duplicated (SDK 0.0.12+) |
+| `MISSING_Z_ORDER_INDEX` | `zOrderIndex` set on some but not all list/text/image containers of the page. Omitting it on every container is still valid (SDK 0.0.12+) |
+| `INVALID_Z_ORDER_INDEX` | `zOrderIndex` is not a finite number (SDK 0.0.12+) |
+| `DUPLICATE_Z_ORDER_INDEX` | Two containers on the same page share a `zOrderIndex` (SDK 0.0.12+) |
+
+These are the only SDK-side validation codes. The SDK does not check container-count limits (`containerTotalNum`, max text/image containers); staying within them is up to your app.
 
 ## Page rebuild
 
@@ -36,9 +40,11 @@ Returns `boolean`. Internal codes: `APP_REQUEST_UPGRADE_TEXT_DATA_SUCCESS` / `AP
 |---|---|
 | success | OK |
 | imageException | Image processing error |
-| imageSizeInvalid | Image dimensions don't match container or are out of range |
+| imageSizeInvalid | Image dimensions don't match the container or are out of range. May also mean greyscale conversion failed (see note) |
 | imageToGray4Failed | Greyscale conversion failed |
 | sendFailed | BLE send failed |
+
+The host reports size-invalid and greyscale-conversion failure with the same integer code (2). The SDK maps that code to `imageSizeInvalid` (see `ImageRawDataUpdateResult.fromInt` in the SDK types), so treat `imageSizeInvalid` as either cause. `imageToGray4Failed` only appears if the host sends that enum name as a string.
 
 ## Shutdown
 

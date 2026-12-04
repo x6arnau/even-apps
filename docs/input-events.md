@@ -5,8 +5,10 @@
 | Source | Gestures / data |
 |---|---|
 | G2 temple touchpads | Press, double press, swipe up, swipe down, long press and release |
-| R1 ring (optional) | Same gestures; events carry a different `eventSource`, so glasses and ring input can be routed separately |
+| R1 ring (optional) | Same gestures. Only `sysEvent` payloads carry `eventSource` (see below); `textEvent`/`listEvent` gestures can't be told apart from temple input |
 | IMU | Head orientation / motion samples (see [device APIs](device-apis.md#imu-sdk-008)) |
+
+`Sys_ItemEvent.eventSource` is an `EventSourceType` (exported by the SDK): 1 = `TOUCH_EVENT_FROM_GLASSES_R` (right temple), 2 = `TOUCH_EVENT_FROM_RING`, 3 = `TOUCH_EVENT_FROM_GLASSES_L` (left temple), 0 = `TOUCH_EVENT_FORM_DUMMY_NULL` (unset). Only `sysEvent` has this field. `textEvent`/`listEvent` payloads carry no source, so you cannot route those by device. The simulator hardcodes `eventSource` to 1 (since 0.6.1) and has no way to pick another source, so test ring and left-temple routing on hardware.
 
 ## Event types (`OsEventTypeList`)
 
@@ -19,11 +21,12 @@
 | `FOREGROUND_ENTER_EVENT` | 4 | App (or an OS overlay such as the contextual menu) comes to the foreground |
 | `FOREGROUND_EXIT_EVENT` | 5 | App goes to the background, or an OS overlay closed |
 | `ABNORMAL_EXIT_EVENT` | 6 | Unexpected disconnect |
+| `SYSTEM_EXIT_EVENT` | 7 | System-level exit; numeric reason in `sysEvent.systemExitReasonCode` (codes not documented by the SDK) |
+| `IMU_DATA_REPORT` | 8 | IMU sample on `sysEvent.imuData` (after `imuControl(true, …)`, SDK 0.0.8+) |
 | `LONG_PRESS_EVENT` | 9 | Long press started (SDK 0.0.14+, Even App 2.2.9+) |
 | `LONG_PRESS_RELEASE_EVENT` | 10 | That long press was released (SDK 0.0.14+, Even App 2.2.9+) |
-| `IMU_DATA_REPORT` | – | IMU sample on `sysEvent.imuData` (after `imuControl(true, …)`) |
 
-SDK 0.0.8+ also reports the launch source (glasses menu vs. phone app menu). Check the SDK's `.d.ts` for the exact field.
+**Launch source (SDK 0.0.8+).** This is not part of `onEvenHubEvent` and is not an `OsEventTypeList` value; it has its own subscription. The host pushes it once after the page loads, and a reload does not send it again, so register it right after `await waitForEvenAppBridge()`: `const off = bridge.onLaunchSource((source) => { /* 'appMenu' (phone app) | 'glassesMenu' */ })`. It returns an unsubscribe function. The SDK exports the `LaunchSource` type and the constants `LAUNCH_SOURCE_APP_MENU` / `LAUNCH_SOURCE_GLASSES_MENU`.
 
 ## Event delivery
 
@@ -44,7 +47,7 @@ type EvenHubEvent = {
 
 **`Text_ItemEvent`:** `containerID`, `containerName`, `eventType`.
 
-**`Sys_ItemEvent`:** `eventType`, `eventSource`, `imuData`.
+**`Sys_ItemEvent`:** `eventType`, `eventSource` (`EventSourceType`), `imuData` (`IMU_Report_Data` x/y/z), `systemExitReasonCode` (number, reason for a `SYSTEM_EXIT_EVENT`).
 
 **`MenuItemClickEvent`:** `itemID` (the ID you declared in `menuObject`).
 
@@ -58,7 +61,7 @@ type EvenHubEvent = {
 Two things bypass that table and arrive whichever container is capturing:
 
 - **Contextual-menu selections** → `event.menuItemClickEvent`. See [contextual menu](contextual-menu.md).
-- **Long press** (`LONG_PRESS_EVENT` / `LONG_PRESS_RELEASE_EVENT`) → always `event.sysEvent`, without `eventSource`.
+- **Long press** (`LONG_PRESS_EVENT` / `LONG_PRESS_RELEASE_EVENT`) → always `event.sysEvent`. The SDK 0.0.15+ changelog says long-press sysEvents preserve `eventSource` (right temple / ring / left temple); the official docs (written for SDK 0.0.14) still say it is absent, so don't rely on it.
 
 ## Long press
 
@@ -75,6 +78,7 @@ bridge.onEvenHubEvent((event) => {
 ```
 
 - Rebuilding the page mid-press still delivers the release event.
+- On SDK 0.0.15+ (Even App 2.2.10+) `event.sysEvent.eventSource` may tell you which input (right temple, left temple or ring) started the press, but the official docs still say it is absent, so treat it as a hint and don't rely on it.
 - **Tap followed by a long press opens the OS contextual menu**, so whether a press reaches your app depends on which layer owns it. Treat long press as a shortcut, never the only way to reach a feature.
 - Simulator 0.9.0+ can simulate it (hold the control or use its keyboard shortcut); 0.9.1+ exposes it on the automation API.
 

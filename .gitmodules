@@ -1,13 +1,15 @@
 # Even Hub app submodules
 # Each app is an independent git repo under apps/
+# New apps live under x6arnau; the existing entries below point to plungarini's
+# original repos (read-only for this fork).
 #
 # To add a new app:
-#   git submodule add git@github.com:plungarini/<app-name>-even.git apps/<app-name>
+#   git submodule add git@github.com:x6arnau/<app-name>-even.git apps/<app-name>
 #
 # Format:
-# [submodule "<app-name>"]
+# [submodule "apps/<app-name>"]
 #     path = apps/<app-name>
-#     url = git@github.com:plungarini/<app-name>-even.git
+#     url = git@github.com:x6arnau/<app-name>-even.git
 [submodule "apps/reddit-feed"]
 	path = apps/reddit-feed
 	url = git@github.com:plungarini/reddit-feed-even.git

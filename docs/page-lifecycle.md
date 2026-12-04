@@ -16,7 +16,7 @@ const result = await bridge.createStartUpPageContainer(
 
 **Fields:** `containerTotalNum`, `listObject?`, `textObject?`, `imageObject?`, `menuObject?` (SDK 0.0.14+, see [contextual menu](contextual-menu.md))
 
-The SDK validates the page before calling the host (container counts, `zOrderIndex`, `textColor`, menu items). A violation logs an `EvenHubPageContainerValidationErrorCode` and returns `invalid` (1) without touching the glasses.
+The SDK validates the page before calling the host: `zOrderIndex` rules, `textColor` range (0–4), and contextual-menu items (count, ID, UTF-8 name length). A violation logs an `EvenHubPageContainerValidationErrorCode` and the call returns `invalid` (1) without touching the glasses (`rebuildPageContainer` returns `false`). The SDK does not check container-count limits; see [error codes](error-codes.md) for the full list.
 
 ## `rebuildPageContainer`
 
@@ -99,8 +99,16 @@ An acceptable variant: root double-tap opens an in-app menu whose "Exit" item th
 ```typescript
 import { OsEventTypeList, type EvenHubEvent } from '@evenrealities/even_hub_sdk'
 
+// Same helper the scaffold generates in src/glasses-main.ts
+function resolveEventType(event: EvenHubEvent) {
+  const item = event.textEvent ?? event.listEvent ?? event.sysEvent
+  // Audio-only and menu payloads carry no gesture; don't treat them as clicks.
+  return item ? item.eventType : ('none' as const)
+}
+
 function onEvent(event: EvenHubEvent) {
-  const type = resolveEventType(event) // see input-events.md
+  // events can arrive on textEvent, listEvent or sysEvent; see input-events.md
+  const type = resolveEventType(event)
 
   if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) {
     if (state.screen === 'main-menu') {
@@ -116,7 +124,7 @@ function onEvent(event: EvenHubEvent) {
 }
 ```
 
-If you build on top of `even-toolkit`'s `useGlasses()` hook this is handled for you: it routes `GO_BACK` on a home-mode screen through `showShutdownContainer(1)` by default (`shutdownOnHomeBack: true`). You only need to implement the call yourself if you dispatch events manually.
+If you build on top of `even-toolkit`'s `useGlasses()` hook, this is handled for you, but only on screens where your `getPageMode(screen)` returns `'home'`. The default is `'text'`, so declare your root screen as `'home'`. On those screens `GO_BACK` is routed to `showShutdownContainer(shutdownMode)` (`shutdownMode` defaults to `1`; set `shutdownOnHomeBack: false` to turn this off). You need to make the call yourself if you dispatch events manually, or if your root screen is not in `'home'` mode.
 
 ## `callEvenApp` (generic escape hatch)
 
@@ -140,13 +148,19 @@ const result = await bridge.callEvenApp('someNativeMethod', { param: 'value' })
 | `GetGlassesInfo` | `'getGlassesInfo'` |
 | `SetLocalStorage` | `'setLocalStorage'` |
 | `GetLocalStorage` | `'getLocalStorage'` |
+| `GetAppLocation` | `'getAppLocation'` |
+| `StartAppLocationUpdates` | `'startAppLocationUpdates'` |
+| `StopAppLocationUpdates` | `'stopAppLocationUpdates'` |
+| `PickImageFromAlbum` | `'pickImageFromAlbum'` |
+| `CaptureImageFromCamera` | `'captureImageFromCamera'` |
 | `CreateStartUpPageContainer` | `'createStartUpPageContainer'` |
 | `RebuildPageContainer` | `'rebuildPageContainer'` |
 | `UpdateImageRawData` | `'updateImageRawData'` |
 | `TextContainerUpgrade` | `'textContainerUpgrade'` |
 | `AudioControl` | `'audioControl'` |
+| `ImuControl` | `'imuControl'` |
 | `ShutDownPageContainer` | `'shutDownPageContainer'` |
 
 Note: `GetGlassesInfo` is the underlying native method name; the SDK's public `getDeviceInfo()` wraps it.
 
-This table predates SDK 0.0.8+ (IMU, location, photos, menu…). Check the `EvenAppMethod` enum in the installed SDK's `.d.ts` for the full current list; prefer the typed methods over raw strings.
+Complete as of SDK 0.0.16 (IMU control added in 0.0.8; location, album picker and camera capture in 0.0.11). The contextual menu has no `EvenAppMethod` of its own: it is sent as `menuObject` on `createStartUpPageContainer` / `rebuildPageContainer`, and leaving it out on rebuild clears the custom menu. Prefer the typed bridge methods (`getAppLocation()`, `pickImageFromAlbum()`, `captureImageFromCamera()`, `imuControl()`, …) over `callEvenApp` with raw strings.

@@ -37,7 +37,7 @@ When your primary display is an image (Canvas-rendered UI, games, etc.), you nee
 Place a full-screen text container (content: `' '`) **behind** the image. The text container receives all event types including scroll. The image container renders on top – either give it a higher `zOrderIndex` (SDK 0.0.12+, then every container on the page needs one) or declare it after the text container – so the text is invisible behind it:
 
 ```typescript
-const config = {
+const page = new CreateStartUpPageContainer({
   containerTotalNum: 2,
   textObject: [
     new TextContainerProperty({
@@ -62,7 +62,7 @@ const config = {
       height: 100,
     }),
   ],
-}
+})
 ```
 
 Note: a single image container can be up to 288×144 px. To cover the full 576×288 canvas, tile multiple image containers (e.g. a 2×2 grid of 288×144). Use a text container with `isEventCapture: 1` behind them for input.

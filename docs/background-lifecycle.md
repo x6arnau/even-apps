@@ -24,6 +24,7 @@ The app is a WebView inside the Even Realities App. When the phone locks or the 
 
 - **QR sideload can't test this**: the dev WebView dies as soon as the phone backgrounds and usually shows a blank screen on resume.
 - Use a **beta build** (see [packaging](packaging.md#uploading-and-beta-testing)): install it, lock the phone for 5 minutes, then use the app from the glasses. Reviewers run exactly this check.
+- **Build against SDK 0.0.16 or later.** The SDK has handled WebView background keep-alive since 0.0.10, which includes wrapping `setTimeout`/`setInterval`. 0.0.16 fixes timer callbacks that could run more than once. On 0.0.x a caret range does not go past the patch version, so `^0.0.10` installs exactly 0.0.10. Run `npm install --save-exact @evenrealities/even_hub_sdk@0.0.16` before the locked-phone timer check, then keep `min_sdk_version` and `--sdk-ver` in line with the installed SDK (see [packaging](packaging.md#min_app_version-is-derived-cli-0114)). SDK 0.0.16 needs Even App 2.2.10+. For an optional keep-alive helper, see `even-toolkit/keep-alive` in [browser UI](browser-ui.md). The existing apps in `apps/` still pin 0.0.9/0.0.10. Don't bump them unless asked.
 
 What reviewers expect with the phone locked and the Even app backgrounded:
 
