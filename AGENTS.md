@@ -65,7 +65,9 @@ Root scripts:
 
 ### Submodule ownership
 
-The apps currently in `apps/` (birdie, blackjack, phase, reddit-feed, smokeless, the-void, this-day) are submodules of repositories owned by **plungarini** (the original author of this monorepo). This fork (`x6arnau/even-apps`) can pull them but cannot push to them. To modify one, fork its repo to `x6arnau` and update its URL in `.gitmodules`. New apps go under `x6arnau`.
+The apps currently in `apps/` (birdie, blackjack, phase, reddit-feed, smokeless, the-void, this-day) are submodules of the user's own repositories, `x6arnau/<app>-even`. They were copied with full history (branches `master`, `develop`, `gh-pages` where present, and tags) from the original author **plungarini**, whose repos remain each submodule's `upstream` remote (read-only). `origin` in every submodule is the `x6arnau` repo, so commit and push there. New apps also go under `x6arnau`.
+
+The root repo pins each app to the commit it had in the original monorepo plus a README fix, on branch `docs/readme-fixes`. Each repo's `develop` is plungarini's latest (16–45 commits newer than the pinned commit); moving an app to it (`npm run update` or `git -C apps/<app> merge`) is a deliberate upgrade. GitHub Actions are disabled in `reddit-feed-even` and `smokeless-even` (their deploy workflows need the original secrets); re-enable them in the repo settings if needed.
 
 These apps predate the current manifest and packaging rules, so don't use their `app.json` or `package.json` as a template, and don't "fix" them unless asked. Known gaps: `min_sdk_version` is `0.0.9`/`0.0.10` (below the `0.0.14` review floor); the SDK uses a caret range (`^0.0.9`/`^0.0.10`) instead of an exact pin; `min_app_version` is hand-set (`2.1.1`, or `0.1.0` in this-day); the networked apps (birdie, reddit-feed, smokeless, the-void, this-day) declare `network` without a `whitelist`; the CLI devDependency is `^0.1.11`–`^0.1.13` and `pack` omits `--sdk-ver`. Before re-submitting one (when asked), bring it in line with the rules below.
 

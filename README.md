@@ -28,7 +28,7 @@ git clone --recurse-submodules git@github.com:x6arnau/even-apps.git
 git submodule update --init --recursive
 ```
 
-This repo is a fork of [plungarini/even-apps](https://github.com/plungarini/even-apps) (remote `upstream`). The existing apps in `apps/` still point to plungarini's repositories.
+This repo is a fork of [plungarini/even-apps](https://github.com/plungarini/even-apps) (remote `upstream`). The apps in `apps/` are in your own repos (`x6arnau/<app>-even`), copied with their history from plungarini's originals (remote `upstream` in each app).
 
 ## Prerequisites
 
