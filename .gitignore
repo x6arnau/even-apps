@@ -21,4 +21,6 @@ Thumbs.db
 # Editor
 .vscode/
 .idea/
-.claude
+# Claude Code: share .claude/settings.json, keep personal overrides local
+.claude/settings.local.json
+.claude/*.local.*

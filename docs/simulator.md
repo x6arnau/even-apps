@@ -1,123 +1,97 @@
-# Simulator environment
+# Simulator
 
-[even-dev](https://github.com/BxNxM/even-dev) is a shared development environment for building and testing G2 apps with the Even Hub Simulator. It handles app discovery, dependency installation, Vite dev server configuration, and simulator launch.
+The official Even Hub Simulator (`@evenrealities/evenhub-simulator`, 0.9.5 on npm as of 2026-12-04) previews glasses layouts and exercises app logic on your computer. It runs on macOS, Linux and Windows.
 
-Repository: <https://github.com/BxNxM/even-dev>
+It is **not a hardware emulator**: fonts, greyscale/brightness levels, list scroll positioning, BLE timing and abnormal-condition handling differ from the glasses. Use it for layout, copy and event logic; confirm anything visual or timing-sensitive on real hardware.
 
-## Running apps
+## Install and run
 
-Install and run:
+```bash
+npm install -g @evenrealities/evenhub-simulator   # or per app as a devDependency
+evenhub-simulator --version
+
+# Terminal 1 – the app's dev server
+npm run dev
+# Terminal 2 – simulator pointed at it
+evenhub-simulator http://localhost:5173
+```
+
+In this repo:
+
+| Command | Where | What it does |
+|---|---|---|
+| `npm run emulator` | inside `apps/<app>` | `npx evenhub-simulator http://localhost:5173/` |
+| `npm run emulator -- [app]` | repo root | Polls the app's dev server (default `http://127.0.0.1:5173/`) for up to 30 s, then opens the simulator. It does not start the dev server: run `npm run dev` first, or it exits with "Timed out waiting for …". With no app name it uses env `APP_NAME`, else the only app, else an interactive picker. `--list` lists apps; env `APP_NAME`, `PORT`, `SIM_HOST`, `URL`. Warns to start a backend yourself only if the app has `server/package.json` (no current app does; birdie, reddit-feed and this-day start theirs from `npm run dev`) |
+
+Both `npm run emulator` forms run `npx evenhub-simulator` inside the app folder, so they use the simulator version pinned in that app's devDependencies, not a global install (the global binary is only used when the app's dependencies are not installed). The existing apps pin `^0.7.2`/`^0.7.3`, and reddit-feed pins `^0.6.2`; those ranges can never resolve to 0.8 or 0.9, so `npm update` won't move them. With those pins you don't get `zOrderIndex` stacking (0.8.0+), `textColor` levels, the contextual menu or long press (0.9.0+), or the `long_press`/`long_press_release`/`context_menu` automation actions (0.9.0/0.9.1+); reddit-feed also lacks the automation API itself (0.7.1+). To get these features, run `npm install -D @evenrealities/evenhub-simulator@^0.9.5` inside the app (this changes the submodule; don't do it unasked), or run the global binary directly: `evenhub-simulator http://localhost:5173/`. Apps created with `scripts/create-app.js` already pin `^0.9.5`.
+
+## Options
+
+| Option | Description |
+|---|---|
+| `-c, --config <path>` | Config file (`--print-config-path` shows the default location) |
+| `-g, --glow` / `--no-glow` | Glow effect on the glasses display |
+| `-b, --bounce <type>` | Bounce animation: `default` or `spring` |
+| `--automation-port <port>` | Start the HTTP automation API (see below) |
+| `--list-audio-input-devices`, `--aid <device>`, `--no-aid` | Choose the audio input device |
+| `--completions <shell>` | Shell completions (bash, elvish, fish, powershell, zsh) |
+
+## Debugging
+
+- `RUST_LOG=debug evenhub-simulator <url>` logs every call the simulator receives from your app. A call missing from this log never crossed the bridge.
+- Right-click the simulator's webview → **Inspect Element** for the web inspector (console, DOM, network, breakpoints).
+- The screenshot button saves an RGBA PNG of the glasses display to the current directory. Use these for store screenshots (reviewers require screenshots that match the device).
+
+## What it simulates
+
+- Inputs in the window: up, down, click, double click, long press (hold the control or use its keyboard shortcut).
+- Text brightness (`textColor` 0–4, 0.9.0+), `zOrderIndex` stacking (0.8.0+), the contextual menu (0.9.0+), long press (0.9.0+).
+- Audio events: 16 kHz S16LE PCM, 100 ms (3 200 bytes) per event.
+
+## Caveats
+
+- Display rendering is not pixel-perfect (font, greyscale, brightness levels are not photometrically matched).
+- Does not decompress LZ4 image payloads (SDK 0.0.12+): validate image transfer on hardware.
+- Image processing is faster than hardware and doesn't enforce on-device size limits.
+- No device/user status events (profiles are hardcoded); `eventSource` is fixed.
+- Clicks arrive as `sysEvent`, while hardware sends `textEvent`/`listEvent`.
+- A rebuild under an open contextual menu doesn't dismiss the overlay (hardware may differ).
+- No permissions, no background lifecycle: it cannot replace beta testing.
+
+## Automation API (0.7.1+)
+
+```bash
+evenhub-simulator http://localhost:5173 --automation-port 9898
+curl http://127.0.0.1:9898/api/ping   # → pong
+```
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/ping` | Health check |
+| `GET /api/screenshot/glasses` | 576×288 **RGBA** PNG of the framebuffer. Lit pixel = alpha > 0 (RGB is always pure green); brightness levels are alpha values |
+| `GET /api/screenshot/webview` | PNG of the phone-side webview |
+| `GET /api/console[?since_id=N]` | `{ entries, total }`: console output, uncaught errors, unhandled rejections, failed fetches |
+| `DELETE /api/console` | Clear the buffer (read boot logs first – they're emitted once) |
+| `POST /api/input` | `{"action": "up" \| "down" \| "click" \| "double_click" \| "long_press" \| "long_press_release" \| "context_menu"}` |
+
+Tips for scripts and agents:
+
+- Input is silently dropped until the first event-capturing container exists. Wait for a readiness log line (≥ ~4 s after launch) instead of sleeping blindly.
+- `context_menu` toggles the menu; then `up`/`down` move focus and `click` fires `menuItemClickEvent`.
+- Always send `long_press` and `long_press_release` as a pair.
+- Assert on the framebuffer (lit-pixel counts) rather than on timing.
+- `POST /api/input` accepts only the seven actions above; anything else returns HTTP 400 with the accepted list in the body.
+- Poll the console incrementally with `?since_id=<highest id seen>`, and keep glasses screenshots in RGBA (converting to RGB merges background and lit pixels, since both are pure green).
+- There is no shutdown endpoint: kill the simulator process yourself when done (in CI, run it under a child-process supervisor and SIGTERM it from your `afterAll` hook).
+
+Typical check loop: boot → wait for ready → screenshot + console → input → screenshot + console → assert. Good pre-submission checks: no console errors at boot, something is lit on the first screen, root double-tap shows the system exit dialog.
+
+## even-dev (community, optional)
+
+[even-dev](https://github.com/BxNxM/even-dev) is a community environment that discovers apps, installs dependencies and launches the simulator. It supports a `vite-plugin.ts` in the app root (used by some community apps for Tailwind or path aliases). It is not needed in this repo: each app runs standalone with `npm run dev`.
 
 ```bash
 git clone https://github.com/BxNxM/even-dev.git
-cd even-dev
-npm install
-./start-even.sh
+cd even-dev && npm install
+APP_PATH=../even-apps/apps/<app-name> ./start-even.sh
 ```
-
-The launcher lists all available apps and prompts you to pick one. You can also select directly:
-
-```bash
-APP_NAME=demo ./start-even.sh
-```
-
-To run a local app by path without any configuration:
-
-```bash
-APP_PATH=../my-app ./start-even.sh
-```
-
-External apps can be registered in `apps.json` at the even-dev root (git URLs are auto-cloned on first run):
-
-```json
-{
-  "chess": "https://github.com/dmyster145/EvenChess",
-  "my-local-app": "../my-local-app"
-}
-```
-
-## App structure
-
-A G2 app is a regular web app. There is no special framework or required interface – just HTML, TypeScript, and the Even Hub SDK.
-
-Minimal file structure:
-
-```
-my-app/
-  index.html          <- entry point
-  package.json        <- dependencies and scripts
-  vite.config.ts      <- dev server config
-  app.json            <- app metadata (for packaging)
-  src/
-    main.ts           <- app bootstrap
-    styles.css        <- stylesheet
-```
-
-**`index.html`** – a standard HTML page that loads your app:
-
-```html
-<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>My App</title>
-  <link rel="stylesheet" href="/src/styles.css">
-</head>
-<body>
-  <div id="app"></div>
-  <script type="module" src="/src/main.ts"></script>
-</body>
-</html>
-```
-
-**`package.json`** – at minimum, the Even Hub SDK and Vite:
-
-```json
-{
-  "name": "my-even-app",
-  "scripts": {
-    "dev": "vite --host 0.0.0.0 --port 5173",
-    "build": "vite build"
-  },
-  "dependencies": {
-    "@evenrealities/even_hub_sdk": "^0.0.7"
-  },
-  "devDependencies": {
-    "typescript": "^5.9.3",
-    "vite": "^7.3.1"
-  }
-}
-```
-
-**`vite.config.ts`** – keep it minimal:
-
-```typescript
-import { defineConfig } from 'vite'
-
-export default defineConfig({
-  server: {
-    host: true,
-    port: 5173,
-  },
-})
-```
-
-**`src/styles.css`** – import the even-toolkit theme CSS here, or add your own styles directly for plain CSS apps.
-
-**Tips:**
-
-- **CSS frameworks work via `vite-plugin.ts`** – even-dev discovers a `vite-plugin.ts` in the app root and injects it into the shared Vite instance. This is how Tailwind CSS and path aliases work when running through even-dev. See [browser UI](browser-ui.md) for details.
-- **Keep it standalone** – your app should work with just `npm run dev`. Don't depend on even-dev's infrastructure.
-- **If your app needs a backend server**, put it in a `server/` directory with its own `package.json`. Even-dev auto-detects and starts it alongside Vite.
-- **Use [even-toolkit](https://github.com/fabioglimb/even-toolkit)** for the browser settings page. See [browser UI](browser-ui.md).
-
-**Simulator limitations:** as of `@evenrealities/evenhub-simulator` 0.7.1, the simulator rejects pages with more than 4 containers and does not support image containers larger than 200x100. These features work on real glasses hardware (SDK 0.0.10+).
-
-**Reference apps:**
-
-| App | Description | Source |
-|-----|-------------|--------|
-| [chess](https://github.com/dmyster145/EvenChess) | Full app with tests, linting, modular architecture | Complex reference |
-| [reddit](https://github.com/fuutott/rdt-even-g2-rddit-client) | Clean app with `app.json` packaging, API proxy, evenhub-cli integration | Packaging reference |
-| [weather](https://github.com/nickustinov/weather-even-g2) | Settings UI with even-toolkit, vite-plugin.ts for even-dev | Simple reference |

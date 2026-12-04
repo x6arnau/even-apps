@@ -14,7 +14,9 @@ const result = await bridge.createStartUpPageContainer(
 )
 ```
 
-**Fields:** `containerTotalNum`, `listObject?`, `textObject?`, `imageObject?`
+**Fields:** `containerTotalNum`, `listObject?`, `textObject?`, `imageObject?`, `menuObject?` (SDK 0.0.14+, see [contextual menu](contextual-menu.md))
+
+The SDK validates the page before calling the host: `zOrderIndex` rules, `textColor` range (0–4), and contextual-menu items (count, ID, UTF-8 name length). A violation logs an `EvenHubPageContainerValidationErrorCode` and the call returns `invalid` (1) without touching the glasses (`rebuildPageContainer` returns `false`). The SDK does not check container-count limits; see [error codes](error-codes.md) for the full list.
 
 ## `rebuildPageContainer`
 
@@ -29,9 +31,11 @@ await bridge.rebuildPageContainer(
 )
 ```
 
-**Behaviour:** Full redraw – all containers are destroyed and recreated. Any internal scroll position or list selection state is lost. On real hardware this causes a brief flicker.
+**Behaviour:** Full redraw – all containers are destroyed and recreated. Any internal scroll position or list selection state is lost. On real hardware this causes a brief flicker. Use it only when the layout changes (containers added/removed, text ↔ list); use `textContainerUpgrade` for text changes.
 
-**Fields:** Same as `createStartUpPageContainer`.
+**Fields:** Same as `createStartUpPageContainer`. **`menuObject` is replaced wholesale:** a rebuild without it clears your contextual-menu items, so pass it again on every rebuild that should keep the menu.
+
+Returns `boolean`.
 
 ## `textContainerUpgrade`
 
@@ -41,13 +45,11 @@ Updates text in an existing container without rebuilding the whole page. Faster 
 await bridge.textContainerUpgrade(new TextContainerUpgrade({
   containerID: 1,
   containerName: 'main-text',
-  contentOffset: 0,
-  contentLength: 50,
   content: 'New content',
 }))
 ```
 
-**Fields:** `containerID`, `containerName`, `contentOffset?`, `contentLength?`, `content`
+**Fields:** `containerID`, `containerName`, `content`, `contentOffset?`, `contentLength?` (partial replacement), `textColor?` (brightness 0–4, SDK 0.0.14+). `containerID` and `containerName` must match exactly – a mismatch silently does nothing. Returns `boolean`.
 
 ## `updateImageRawData`
 
@@ -71,7 +73,7 @@ await bridge.updateImageRawData(new ImageRawDataUpdate({
 }))
 ```
 
-Returns `ImageRawDataUpdateResult` (success/imageException/imageSizeInvalid/imageToGray4Failed/sendFailed). Do not send concurrent image updates – wait for one to complete before starting the next.
+Returns `ImageRawDataUpdateResult` (success/imageException/imageSizeInvalid/imageToGray4Failed/sendFailed). Do not send concurrent image updates – wait for one to complete before starting the next. Since SDK 0.0.14 each call holds the image path for 100 ms; payloads are LZ4-compressed in transit since SDK 0.0.12.
 
 ## `shutDownPageContainer`
 
@@ -88,15 +90,25 @@ The Even Hub review team **rejects** any app whose root (home) page does not cal
 
 > Please ensure double tapping at the root page on OS can invoke exit dialogue (shutDownContainer(1)).
 
-Non-root screens should treat double-tap as "go back" (the usual convention). On the root page specifically, double-tap must instead ask the host to show its exit confirmation. Use `exitMode: 1` so the user gets the host's native confirmation dialog – do not use `0` from the root page (that bypasses the dialogue and fails the same check).
+Non-root screens should treat double-tap as "go back" (the usual convention). On the root page specifically, double-tap must instead ask the host to show its exit confirmation. Use `exitMode: 1` so the user gets the host's native confirmation dialog – do not use `0` from the root page (that bypasses the dialogue and fails the same check), and do not replace it with a custom in-app exit dialog. Mode `0` is only acceptable on internal pages where the user already confirmed.
+
+An acceptable variant: root double-tap opens an in-app menu whose "Exit" item then calls `shutDownPageContainer(1)`. After the user confirms, the phone-side WebView must close too, and other apps must launch without restarting the glasses. Don't add an exit item to the [contextual menu](contextual-menu.md) – the system already provides "Close".
 
 **Minimal example** – dispatcher branches on the current screen:
 
 ```typescript
 import { OsEventTypeList, type EvenHubEvent } from '@evenrealities/even_hub_sdk'
 
+// Same helper the scaffold generates in src/glasses-main.ts
+function resolveEventType(event: EvenHubEvent) {
+  const item = event.textEvent ?? event.listEvent ?? event.sysEvent
+  // Audio-only and menu payloads carry no gesture; don't treat them as clicks.
+  return item ? item.eventType : ('none' as const)
+}
+
 function onEvent(event: EvenHubEvent) {
-  const type = resolveEventType(event) // see input-events.md
+  // events can arrive on textEvent, listEvent or sysEvent; see input-events.md
+  const type = resolveEventType(event)
 
   if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) {
     if (state.screen === 'main-menu') {
@@ -112,7 +124,7 @@ function onEvent(event: EvenHubEvent) {
 }
 ```
 
-If you build on top of `even-toolkit`'s `useGlasses()` hook this is handled for you: it routes `GO_BACK` on a home-mode screen through `showShutdownContainer(1)` by default (`shutdownOnHomeBack: true`). You only need to implement the call yourself if you dispatch events manually.
+If you build on top of `even-toolkit`'s `useGlasses()` hook, this is handled for you, but only on screens where your `getPageMode(screen)` returns `'home'`. The default is `'text'`, so declare your root screen as `'home'`. On those screens `GO_BACK` is routed to `showShutdownContainer(shutdownMode)` (`shutdownMode` defaults to `1`; set `shutdownOnHomeBack: false` to turn this off). You need to make the call yourself if you dispatch events manually, or if your root screen is not in `'home'` mode.
 
 ## `callEvenApp` (generic escape hatch)
 
@@ -136,11 +148,19 @@ const result = await bridge.callEvenApp('someNativeMethod', { param: 'value' })
 | `GetGlassesInfo` | `'getGlassesInfo'` |
 | `SetLocalStorage` | `'setLocalStorage'` |
 | `GetLocalStorage` | `'getLocalStorage'` |
+| `GetAppLocation` | `'getAppLocation'` |
+| `StartAppLocationUpdates` | `'startAppLocationUpdates'` |
+| `StopAppLocationUpdates` | `'stopAppLocationUpdates'` |
+| `PickImageFromAlbum` | `'pickImageFromAlbum'` |
+| `CaptureImageFromCamera` | `'captureImageFromCamera'` |
 | `CreateStartUpPageContainer` | `'createStartUpPageContainer'` |
 | `RebuildPageContainer` | `'rebuildPageContainer'` |
 | `UpdateImageRawData` | `'updateImageRawData'` |
 | `TextContainerUpgrade` | `'textContainerUpgrade'` |
 | `AudioControl` | `'audioControl'` |
+| `ImuControl` | `'imuControl'` |
 | `ShutDownPageContainer` | `'shutDownPageContainer'` |
 
 Note: `GetGlassesInfo` is the underlying native method name; the SDK's public `getDeviceInfo()` wraps it.
+
+Complete as of SDK 0.0.16 (IMU control added in 0.0.8; location, album picker and camera capture in 0.0.11). The contextual menu has no `EvenAppMethod` of its own: it is sent as `menuObject` on `createStartUpPageContainer` / `rebuildPageContainer`, and leaving it out on rebuild clears the custom menu. Prefer the typed bridge methods (`getAppLocation()`, `pickImageFromAlbum()`, `captureImageFromCamera()`, `imuControl()`, …) over `callEvenApp` with raw strings.
