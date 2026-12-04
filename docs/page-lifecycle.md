@@ -14,7 +14,9 @@ const result = await bridge.createStartUpPageContainer(
 )
 ```
 
-**Fields:** `containerTotalNum`, `listObject?`, `textObject?`, `imageObject?`
+**Fields:** `containerTotalNum`, `listObject?`, `textObject?`, `imageObject?`, `menuObject?` (SDK 0.0.14+, see [contextual menu](contextual-menu.md))
+
+The SDK validates the page before calling the host (container counts, `zOrderIndex`, `textColor`, menu items). A violation logs an `EvenHubPageContainerValidationErrorCode` and returns `invalid` (1) without touching the glasses.
 
 ## `rebuildPageContainer`
 
@@ -29,9 +31,11 @@ await bridge.rebuildPageContainer(
 )
 ```
 
-**Behaviour:** Full redraw – all containers are destroyed and recreated. Any internal scroll position or list selection state is lost. On real hardware this causes a brief flicker.
+**Behaviour:** Full redraw – all containers are destroyed and recreated. Any internal scroll position or list selection state is lost. On real hardware this causes a brief flicker. Use it only when the layout changes (containers added/removed, text ↔ list); use `textContainerUpgrade` for text changes.
 
-**Fields:** Same as `createStartUpPageContainer`.
+**Fields:** Same as `createStartUpPageContainer`. **`menuObject` is replaced wholesale:** a rebuild without it clears your contextual-menu items, so pass it again on every rebuild that should keep the menu.
+
+Returns `boolean`.
 
 ## `textContainerUpgrade`
 
@@ -41,13 +45,11 @@ Updates text in an existing container without rebuilding the whole page. Faster 
 await bridge.textContainerUpgrade(new TextContainerUpgrade({
   containerID: 1,
   containerName: 'main-text',
-  contentOffset: 0,
-  contentLength: 50,
   content: 'New content',
 }))
 ```
 
-**Fields:** `containerID`, `containerName`, `contentOffset?`, `contentLength?`, `content`
+**Fields:** `containerID`, `containerName`, `content`, `contentOffset?`, `contentLength?` (partial replacement), `textColor?` (brightness 0–4, SDK 0.0.14+). `containerID` and `containerName` must match exactly – a mismatch silently does nothing. Returns `boolean`.
 
 ## `updateImageRawData`
 
@@ -71,7 +73,7 @@ await bridge.updateImageRawData(new ImageRawDataUpdate({
 }))
 ```
 
-Returns `ImageRawDataUpdateResult` (success/imageException/imageSizeInvalid/imageToGray4Failed/sendFailed). Do not send concurrent image updates – wait for one to complete before starting the next.
+Returns `ImageRawDataUpdateResult` (success/imageException/imageSizeInvalid/imageToGray4Failed/sendFailed). Do not send concurrent image updates – wait for one to complete before starting the next. Since SDK 0.0.14 each call holds the image path for 100 ms; payloads are LZ4-compressed in transit since SDK 0.0.12.
 
 ## `shutDownPageContainer`
 
@@ -88,7 +90,9 @@ The Even Hub review team **rejects** any app whose root (home) page does not cal
 
 > Please ensure double tapping at the root page on OS can invoke exit dialogue (shutDownContainer(1)).
 
-Non-root screens should treat double-tap as "go back" (the usual convention). On the root page specifically, double-tap must instead ask the host to show its exit confirmation. Use `exitMode: 1` so the user gets the host's native confirmation dialog – do not use `0` from the root page (that bypasses the dialogue and fails the same check).
+Non-root screens should treat double-tap as "go back" (the usual convention). On the root page specifically, double-tap must instead ask the host to show its exit confirmation. Use `exitMode: 1` so the user gets the host's native confirmation dialog – do not use `0` from the root page (that bypasses the dialogue and fails the same check), and do not replace it with a custom in-app exit dialog. Mode `0` is only acceptable on internal pages where the user already confirmed.
+
+An acceptable variant: root double-tap opens an in-app menu whose "Exit" item then calls `shutDownPageContainer(1)`. After the user confirms, the phone-side WebView must close too, and other apps must launch without restarting the glasses. Don't add an exit item to the [contextual menu](contextual-menu.md) – the system already provides "Close".
 
 **Minimal example** – dispatcher branches on the current screen:
 
@@ -144,3 +148,5 @@ const result = await bridge.callEvenApp('someNativeMethod', { param: 'value' })
 | `ShutDownPageContainer` | `'shutDownPageContainer'` |
 
 Note: `GetGlassesInfo` is the underlying native method name; the SDK's public `getDeviceInfo()` wraps it.
+
+This table predates SDK 0.0.8+ (IMU, location, photos, menu…). Check the `EvenAppMethod` enum in the installed SDK's `.d.ts` for the full current list; prefer the typed methods over raw strings.

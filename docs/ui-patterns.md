@@ -34,7 +34,7 @@ When your primary display is an image (Canvas-rendered UI, games, etc.), you nee
 
 **Use a text container, not a list.** A hidden 1×1 list with 1 item does NOT generate scroll events – there's nothing to scroll, so `SCROLL_TOP_EVENT` and `SCROLL_BOTTOM_EVENT` never fire. Only click/double-click events come through.
 
-Place a full-screen text container (content: `' '`) **behind** the image. The text container receives all event types including scroll. The image container renders on top (higher container ID = drawn later), so the text is invisible behind it:
+Place a full-screen text container (content: `' '`) **behind** the image. The text container receives all event types including scroll. The image container renders on top – either give it a higher `zOrderIndex` (SDK 0.0.12+, then every container on the page needs one) or declare it after the text container – so the text is invisible behind it:
 
 ```typescript
 const config = {
@@ -68,6 +68,14 @@ const config = {
 Note: a single image container can be up to 288×144 px. To cover the full 576×288 canvas, tile multiple image containers (e.g. a 2×2 grid of 288×144). Use a text container with `isEventCapture: 1` behind them for input.
 
 This gives you click, double-click, scroll-top and scroll-bottom events while the image is visible. Events arrive as `textEvent` (not `listEvent`), so adjust your event handler accordingly.
+
+## Dimmed secondary text
+
+Use `textColor` (SDK 0.0.14+, levels 0–4) to separate headings from secondary information, e.g. `4` for the main line and `2` for "Updated 3 min ago". Check legibility on hardware – the simulator's levels are not photometrically accurate.
+
+## Shortcuts in the contextual menu
+
+Actions that the current screen can't reach (Restart, Skip, Mute) can go in the OS contextual menu instead of taking screen space. Label them as verbs, not state. See [contextual menu](contextual-menu.md).
 
 ## Page flipping for long text
 

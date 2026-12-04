@@ -39,6 +39,15 @@ const nonInteractive = Boolean(argMap.name);
 const rl = nonInteractive ? null : readline.createInterface({ input: process.stdin, output: process.stdout });
 const ask = (q) => (nonInteractive ? Promise.resolve('') : new Promise((res) => rl.question(q, res)));
 
+// ─── versions ───────────────────────────────────────────────────────────────
+// Checked against npm on 2026-12-04. The SDK is pinned exactly (official
+// recommendation for shipped apps) and reused for app.json min_sdk_version
+// and `evenhub pack --sdk-ver`, so the three always agree.
+
+const SDK_VERSION = '0.0.16';
+const CLI_VERSION = '^0.3.1';
+const SIMULATOR_VERSION = '^0.9.5';
+
 // ─── helpers ────────────────────────────────────────────────────────────────
 
 function write(filePath, content) {
@@ -56,7 +65,7 @@ function run(cmd, cwd) {
 console.log('\n=== Even Apps — Add New App ===\n');
 
 const name = (argMap.name || (await ask('App name (kebab-case, e.g. "weather"): '))).trim().toLowerCase();
-const githubUser = argMap.user || (await ask('GitHub username (default: plungarini): ')).trim() || 'plungarini';
+const githubUser = argMap.user || (await ask('GitHub username (default: x6arnau): ')).trim() || 'x6arnau';
 const defaultDisplay = name.replaceAll('-', ' ').replaceAll(/\b\w/g, (c) => c.toUpperCase());
 const displayName =
 	(argMap.display || (await ask('Display name (default: "' + defaultDisplay + '"): '))).trim() || defaultDisplay;
@@ -68,6 +77,28 @@ const repoName = name + '-even';
 const sshUrl = 'git@github.com:' + githubUser + '/' + repoName + '.git';
 const appPath = 'apps/' + name;
 const packageId = 'com.' + githubUser.replaceAll('-', '') + '.' + name.replaceAll('-', '');
+
+// ─── validation (same rules evenhub pack and Even Hub review apply) ─────────
+
+const errors = [];
+if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(name)) {
+	errors.push('App name must be kebab-case and start with a letter (e.g. "weather", "my-timer").');
+}
+if (!/^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$/.test(packageId)) {
+	errors.push(
+		'Derived package_id "' + packageId + '" is invalid: each segment must start with a lowercase letter and contain only lowercase letters or digits.',
+	);
+}
+if (displayName.length > 20) {
+	errors.push('Display name "' + displayName + '" is longer than 20 characters. Pass a shorter one with --display.');
+}
+if (/even/i.test(displayName)) {
+	errors.push('Display name "' + displayName + '" contains "Even", which Even Hub review rejects. Pass another with --display.');
+}
+if (errors.length > 0) {
+	console.error('\n✗  ' + errors.join('\n✗  ') + '\n');
+	process.exit(1);
+}
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(scriptDir, '..');
@@ -93,11 +124,11 @@ write(
 				dev: 'vite --host 0.0.0.0 --port 5173',
 				build: 'tsc && vite build',
 				qr: 'node ../../scripts/qr.mjs',
-				pack: 'npm run build && evenhub pack app.json dist -o ' + name + '.ehpk',
+				pack: 'npm run build && evenhub pack app.json dist -o ' + name + '.ehpk --sdk-ver ' + SDK_VERSION,
 				emulator: 'npx evenhub-simulator http://localhost:5173/',
 			},
 			dependencies: {
-				'@evenrealities/even_hub_sdk': '^0.0.10',
+				'@evenrealities/even_hub_sdk': SDK_VERSION,
 				'@evenrealities/pretext': '^0.1.4',
 				'class-variance-authority': '^0.7.1',
 				clsx: '^2.1.1',
@@ -108,8 +139,8 @@ write(
 				'tailwind-merge': '^3.0.0',
 			},
 			devDependencies: {
-				'@evenrealities/evenhub-cli': '^0.1.13',
-				'@evenrealities/evenhub-simulator': '^0.7.3',
+				'@evenrealities/evenhub-cli': CLI_VERSION,
+				'@evenrealities/evenhub-simulator': SIMULATOR_VERSION,
 				'@tailwindcss/vite': '^4.2.4',
 				'@types/node': '^25.5.0',
 				'@types/react': '^19.2.14',
@@ -131,18 +162,17 @@ write(
 	path.join(outDir, 'app.json'),
 	JSON.stringify(
 		{
+			// Official schema (docs/packaging.md). min_app_version is omitted on
+			// purpose: evenhub pack derives it from --sdk-ver. Add permissions as
+			// { name, desc, whitelist? } objects when the app needs them.
 			package_id: packageId,
-			name: displayName,
-			version: '0.0.0',
 			edition: '202601',
+			name: displayName,
+			version: '0.1.0',
+			min_sdk_version: SDK_VERSION,
 			entrypoint: 'index.html',
-			description: displayName + ' app for Even Realities glasses',
-			author: githubUser,
 			permissions: [],
 			supported_languages: ['en'],
-			tagline: '',
-			min_app_version: '2.1.1',
-			min_sdk_version: '0.0.9',
 		},
 		null,
 		2,
@@ -259,14 +289,13 @@ write(
 write(
 	path.join(outDir, 'src', 'App.tsx'),
 	[
-		"import { AppShell, Card } from 'even-toolkit/web';",
+		"import { AppShell, Card, ScreenHeader } from 'even-toolkit/web';",
 		'',
 		'export default function App() {',
 		'  return (',
-		'    <AppShell>',
+		'    <AppShell header={<ScreenHeader title="' + displayName + '" />}>',
 		'      <div className="px-3 pt-4 pb-8">',
 		'        <Card>',
-		'          <h1 className="text-lg font-semibold mb-2">' + displayName + '</h1>',
 		'          <p className="text-[15px] text-text-dim">',
 		'            Open the Even app on your phone to project this app onto the G2 glasses.',
 		'          </p>',
@@ -633,7 +662,9 @@ write(
 		'let session: HudSession | null = null;',
 		'',
 		'function resolveEventType(event: EvenHubEvent) {',
-		'  return event.textEvent?.eventType ?? event.sysEvent?.eventType ?? event.listEvent?.eventType;',
+		'  const item = event.textEvent ?? event.listEvent ?? event.sysEvent;',
+		"  // Audio-only and menu payloads carry no gesture; don't treat them as clicks.",
+		"  return item ? item.eventType : ('none' as const);",
 		'}',
 		'',
 		'async function render(): Promise<void> {',
@@ -728,10 +759,18 @@ write(
 		'```bash',
 		'npm run dev      # vite dev server at 0.0.0.0:5173',
 		'npm run qr       # QR code to load on your phone',
-		'npm run emulator # browser-based G2 simulator',
+		'npm run emulator # Even Hub simulator (start npm run dev first)',
 		'npm run build    # production build',
 		'npm run pack     # build + package as .ehpk for Even Hub',
 		'```',
+		'',
+		'## Releasing',
+		'',
+		'- The SDK is pinned to an exact version. When you upgrade it, update `min_sdk_version` in `app.json` and `--sdk-ver` in the `pack` script to match.',
+		'- Declare every permission the app uses in `app.json` (array of `{ name, desc }`, plus `whitelist` for `network`).',
+		'- Add a 24×24 monochrome icon at `public/icon.png` before publishing.',
+		'- Upload: `evenhub create <app>.ehpk --name ... --tagline ... --icon public/icon.png` (first build), then `evenhub upload <app>.ehpk -m "..."`.',
+		'- See the even-apps monorepo `docs/packaging.md` and `docs/submission.md`.',
 	].join('\n'),
 );
 

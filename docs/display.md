@@ -12,8 +12,7 @@ The UI is built from **containers** – rectangular regions positioned absolutel
 - Maximum **4 image containers** and **8 other containers** per page (12 total, mixed types allowed)
 - Exactly **one** container must have `isEventCapture: 1` – this is the container that receives input events
 - Container count is set via `containerTotalNum` and must match the actual number of containers passed
-- Containers can overlap (later containers draw on top)
-- No z-index control beyond declaration order
+- Containers can overlap. Stacking follows `zOrderIndex` when the page sets it (SDK 0.0.12+), otherwise declaration order (later containers draw on top) – see [Stacking order](#stacking-order-zorderindex)
 
 ## Shared container properties
 
@@ -28,6 +27,35 @@ All container types share these layout properties:
 | `containerID` | number | any | Unique per page, used for updates |
 | `containerName` | string | max 16 chars | Unique per page, used for updates |
 | `isEventCapture` | number | 0 or 1 | Exactly one container must be 1 |
+| `zOrderIndex` | number | unique per page | Optional (SDK 0.0.12+). Larger renders in front. All-or-nothing per page |
+
+## Stacking order (`zOrderIndex`)
+
+Text, list and image containers accept an optional `zOrderIndex` (SDK 0.0.12+) in both `createStartUpPageContainer` and `rebuildPageContainer`. Larger values render closer to the front.
+
+- **All-or-nothing:** if any container on a page sets it, every container on that page must set it. If none set it, declaration order applies.
+- **Unique:** two containers on the same page cannot share a value.
+- **Rendering only:** it does not affect input routing; the one-`isEventCapture` rule still applies.
+
+Violations are caught by the SDK before reaching the glasses: it logs an `EvenHubPageContainerValidationErrorCode`, `createStartUpPageContainer` returns `invalid` (1) and `rebuildPageContainer` returns `false`.
+
+```typescript
+await bridge.createStartUpPageContainer({
+  containerTotalNum: 2,
+  imageObject: [{
+    xPosition: 144, yPosition: 72, width: 288, height: 144,
+    containerID: 1, containerName: 'backdrop',
+    zOrderIndex: 1, // back
+  }],
+  textObject: [{
+    xPosition: 168, yPosition: 112, width: 240, height: 64,
+    containerID: 2, containerName: 'caption',
+    content: 'Now playing',
+    isEventCapture: 1,
+    zOrderIndex: 2, // front
+  }],
+})
+```
 
 ## Border and decoration
 
@@ -58,9 +86,20 @@ new TextContainerProperty({
   containerID: 1,
   containerName: 'main-text',
   content: 'Hello from G2',
+  textColor: 4, // optional brightness 0–4 (SDK 0.0.14+)
   isEventCapture: 1,
 })
 ```
+
+### Text brightness (`textColor`)
+
+Optional on text containers and on `textContainerUpgrade` (SDK 0.0.14+). Despite the name it is **brightness**, not colour: five levels, `0` (dimmest) to `4` (brightest).
+
+- Omitted on create/rebuild → device default `4`. Omitted on `textContainerUpgrade` → the container keeps its current level.
+- `textColor` is 0–4 while `borderColor` is 0–15: different scales on the same container.
+- `0` is the dimmest level, not "unset", and may be practically invisible. Check on hardware.
+- Out-of-range values fail locally with `INVALID_TEXT_BRIGHTNESS`; nothing reaches the glasses.
+- It is unrelated to the global display brightness the user sets from the system menu (your app never sees that).
 
 **Content limits:**
 - `createStartUpPageContainer`: max **1000 characters**
@@ -75,13 +114,14 @@ new TextContainerProperty({
 - `\n` works for line breaks
 - Unicode characters work (e.g. `▲`, `━`, `─`, arrows) – useful for progress bars and indicators
 - Approximate capacity: ~400–500 characters fill a full-screen (576x288) text container, depending on character width
-- No font selection, no font size – the firmware uses a single fixed-width-ish font
+- No font selection, no font size – the firmware uses a single proportional font (see below)
 - To "centre" text, you must manually pad with spaces
 
 **Partial updates via `textContainerUpgrade`:**
 - Updates text content in-place without a full page rebuild
-- Requires matching `containerID` and `containerName`
-- Has `contentOffset` and `contentLength` for partial replacement within the string
+- Requires matching `containerID` and `containerName` – a mismatch silently does nothing
+- `containerID`, `containerName` and `content` are enough for a full replacement; `contentOffset` and `contentLength` are optional, for replacing part of the string
+- Optional `textColor` changes the brightness (SDK 0.0.14+)
 - Returns `boolean` (success/failure)
 - **Caveat:** On the simulator, this still causes a visual redraw. On real hardware, it's smoother.
 
@@ -89,8 +129,6 @@ new TextContainerProperty({
 await bridge.textContainerUpgrade(new TextContainerUpgrade({
   containerID: 1,
   containerName: 'main-text',
-  contentOffset: 0,
-  contentLength: 100,  // length of content to replace
   content: 'Updated text here',
 }))
 ```
@@ -99,7 +137,7 @@ await bridge.textContainerUpgrade(new TextContainerUpgrade({
 
 The glasses firmware uses a single LVGL font baked into the firmware. There is no font selection, no font size control, and the font is **not monospaced** – different characters have different widths. Characters outside the font are silently skipped (no placeholder glyph is shown).
 
-Tested on the Even Hub Simulator (`@evenrealities/evenhub-simulator` v0.0.7, Feb 2025). Real hardware may differ.
+The glyph tables below are community findings from an early version of the Even Hub Simulator; real hardware and newer firmware may differ. The official [design guidelines](https://hub.evenrealities.com/docs/build/design-guidelines) list a smaller set of glyphs confirmed to render reliably. **Emoji are not supported.**
 
 ### Monospace workaround with fullwidth characters
 
@@ -344,7 +382,7 @@ new ListContainerProperty({
 | `itemCount` | number | 1–20 | Must match `itemName.length` |
 | `itemWidth` | number | pixels | Width of each item row. `0` = auto-fill (firmware calculates width). Other values = fixed width in pixels. Usually `containerWidth - 2*padding` |
 | `isItemSelectBorderEn` | number | 0 or 1 | Show selection highlight border on current item |
-| `itemName` | string[] | max 64 chars each | The text label for each item |
+| `itemName` | string[] | max 64 chars each | The text label for each item (the simulator caps at 63 bytes) |
 
 **List behaviour:**
 - The firmware handles scrolling natively – scroll gestures move the selection highlight on the device without any app intervention. No `rebuildPageContainer` needed for scrolling through items
@@ -379,7 +417,10 @@ new ImageContainerProperty({
 | Height | 20–144 px |
 | Colour | Converted to 4-bit greyscale (`imageToGray4`) by the host |
 | Data formats | `number[]`, `Uint8Array`, `ArrayBuffer`, or base64 string |
-| Concurrent sends | **Not allowed** – queue image updates sequentially |
+| Concurrent sends | **Not allowed** – await each `updateImageRawData` before the next |
+| Pacing | SDK 0.0.14+ holds the image path for 100 ms per call; a call inside that window is queued, not dropped |
+| Speed | ~800 ms per full-screen image refresh on hardware |
+| Transfer | LZ4-compressed automatically (SDK 0.0.12+), no code change. The simulator does not decompress LZ4 – validate on hardware |
 | Startup phase | Cannot send image data during `createStartUpPageContainer` – create an empty placeholder, then update via `updateImageRawData` |
 | Tiling | If image data is smaller than the container dimensions, the hardware tiles (repeats) it – always match image size to container size |
 
@@ -407,3 +448,5 @@ The host app's `imageToGray4` process handles the final conversion to 4-bit grey
 - For best results: resize to fit container (preserve aspect ratio), centre on a black canvas (black = off on micro-LED), convert to greyscale (BT.601 luminance: `0.299R + 0.587G + 0.114B`), encode as PNG, send as `number[]` or base64
 - Keep images simple – the 4-bit conversion (16 levels) means detailed images lose quality
 - Glasses memory is limited – avoid frequent image updates
+- A successful `ImageRawDataUpdateResult` means the update was accepted, not that the pixels are already lit
+- Images picked from the phone (`pickImageFromAlbum`, `captureImageFromCamera`) can be several MB – downscale before sending

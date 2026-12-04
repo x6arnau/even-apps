@@ -2,80 +2,70 @@
 
 ## Overview
 
-The G2 are smart glasses with dual micro-LED displays (one per lens), no camera, no speaker. Privacy-focused design. Paired with the R1 control ring for input. Connected to iPhone via BLE 5.x (~28m range).
+The G2 are smart glasses with dual micro-LED displays (one per lens), a four-mic array, temple touchpads, an IMU and wearing detection. No camera, no speaker. The optional R1 ring is a second touch input with the same gestures. The glasses pair with the phone over Bluetooth LE 5.2.
 
 ## Connection model
 
-Even Hub apps are **regular web apps hosted on your own server** (any hosting – Vercel, Cloudflare, your own VPS, etc.). The iPhone acts purely as a proxy between your web app and the glasses.
-
 ```
-[Your server] <--HTTPS--> [iPhone WebView] <--BLE--> [G2 Glasses]
+[Even Hub Cloud] <--HTTPS--> [Phone: Even Realities App + WebView] <--Bluetooth--> [G2 glasses]
+ (distribution & hosting)     (your app logic runs here)                            (display + input)
 ```
 
-- **Your web app** runs on your server, with its own backend, database, API keys – like any web app.
-- **The iPhone** runs the Even App (Flutter), which opens your web app's URL in a `flutter_inappwebview`. The iPhone does not run your app logic – it just loads your page and relays messages to the glasses over BLE.
-- **The glasses** are a display + input peripheral. They render UI containers sent via BLE and send back input events (taps, scrolls). No code runs on the glasses.
+- **Your app** is a web app (HTML, CSS, JS/TS) packaged as an `.ehpk` and published through Even Hub. Users install it from the Even Hub catalog in the Even Realities App.
+- **The phone** runs the Even Realities App (Flutter), which hosts your app in a WebView: WKWebView on iOS, Chromium on Android. Your app logic runs inside that WebView, on the phone.
+- **The glasses** render the UI containers your app sends and emit input events (presses, swipes, long presses). Apart from native scroll handling in text and list containers, no app logic runs on them.
 
-The SDK injects a JS bridge (`EvenAppBridge`) into the WebView's `window` object. Your frontend JS calls this bridge to control the glasses display and receive input events. The bridge uses `flutter_inappwebview`'s `callHandler('evenAppMessage', ...)` – native WebView message passing, not HTTP.
+During development the WebView can load your local dev server instead of a packaged build (QR sideload, see [packaging](packaging.md#development-workflow)).
 
-### Two-way communication
+**PWA alternative:** you can also host the app yourself and point users at its URL. That skips Even Hub packaging and review, but also the store.
 
-- **Web -> Glasses:** Your JS calls `bridge.callEvenApp(method, params)` which sends a message through the WebView bridge. The Flutter app relays it over BLE to the glasses.
-- **Glasses -> Web:** Input events and status updates travel back over BLE to the Flutter app, which calls `window._listenEvenAppMessage(...)` to push them into your WebView.
+### The SDK bridge
+
+The SDK injects a JS bridge (`EvenAppBridge`) into the WebView. Your code calls it to drive the display and receives input through it. The bridge uses `flutter_inappwebview` native message passing, not HTTP.
+
+- **Web → glasses:** `bridge.callEvenApp(method, params)` (and the typed wrappers) → WebView bridge → Even Realities App → Bluetooth → glasses.
+- **Glasses → web:** Bluetooth → Even Realities App → `window._listenEvenAppMessage(...)` → your `onEvenHubEvent` callback.
 
 ### Implications for app design
 
-- Your backend can hold API keys, do heavy computation, call third-party APIs – the glasses UI is just a thin frontend
-- Standard web security applies: session tokens, server-side secrets, HTTPS
-- The WebView has normal browser capabilities (fetch, etc.) in addition to the G2 bridge. **Do not use browser `localStorage`** for persistence – it does not survive app or glasses restarts inside the `.ehpk` WebView. Use [SDK storage](device-apis.md#sdk-storage) (`bridge.setLocalStorage` / `bridge.getLocalStorage`) instead
-
-## Auto-connect on launch
-
-Apps should automatically call `bridge.connect()` (or equivalent) on page load without waiting for user interaction. The user's phone is not always accessible when wearing the glasses, so requiring a manual "Connect" button tap is poor UX.
-
-```typescript
-// Auto-connect on every page load so users don't need to click anything.
-void actions.connect().catch((error) => {
-  console.error('auto-connect failed', error)
-})
-```
-
-Keep a manual connect button as a fallback, but fire the connection automatically at boot.
-
-## Development flow
-
-1. Build a web app (any framework) that imports `@evenrealities/even_hub_sdk`
-2. During development, run locally – the Even App loads your `localhost` URL in its WebView
-3. For production, deploy to any hosting – the Even App loads it from that URL
-
-SDK: <https://www.npmjs.com/package/@evenrealities/even_hub_sdk>
-
-```bash
-npm install @evenrealities/even_hub_sdk
-```
+- Your app can call your own backend for API keys, heavy computation or third-party APIs. **Never bundle secrets into the `.ehpk`**: anyone can extract a published package. Put keys behind a server-side proxy.
+- Network requests must pass both the `app.json` whitelist and normal browser CORS. See [networking](networking.md).
+- The WebView is a normal browser environment (fetch, WebSocket, `localStorage`, IndexedDB). On Android it can be suspended or killed in the background. See [background lifecycle](background-lifecycle.md).
 
 ## SDK initialisation
-
-Two ways to get the bridge instance:
 
 ```typescript
 import { waitForEvenAppBridge, EvenAppBridge } from '@evenrealities/even_hub_sdk'
 
-// Method 1: async wait (recommended) – resolves when bridge is ready
+// Recommended: resolves when the bridge is ready
 const bridge = await waitForEvenAppBridge()
 
-// Method 2: synchronous singleton – only use after bridge is already initialised
-const bridge = EvenAppBridge.getInstance()
+// Synchronous singleton – only after the bridge is already initialised
+const sameBridge = EvenAppBridge.getInstance()
 ```
+
+Always await `waitForEvenAppBridge()` before any other SDK call. Calls made before the bridge is ready silently do nothing ("works in the simulator, blank on glasses" is usually this).
+
+Initialise on page load without waiting for user interaction: the phone is often in a pocket while the glasses are in use, so a manual "Connect" button is poor UX.
+
+## Development flow
+
+1. Build a web app (any framework) that imports `@evenrealities/even_hub_sdk`.
+2. Preview in the simulator: `evenhub-simulator http://localhost:5173`.
+3. Preview on the glasses: `evenhub qr --url http://<lan-ip>:5173`.
+4. Package and test: `evenhub pack` → `evenhub create` / `evenhub upload` → beta.
+5. Submit and publish from the developer portal.
 
 ## G2 hardware
 
-- Dual micro-LED displays (green), synced via physical FPC (not wireless)
-- 576x288 pixel canvas per eye
-- 4-bit greyscale – 16 shades of green. White pixels appear as bright green on the display; black pixels are off
-- BLE 5.x – ~28m real-world range, ~9dB more power than G1
-- Microphone (accessible via SDK)
-- Touch gestures on temple tips
-- R1 ring – separate BLE device for scroll/click input
-- Wearing detection
-- No camera, no speaker
+| Spec | Value |
+|---|---|
+| Display | Dual micro-LED, 576 × 288 px per eye, synced over a physical FPC |
+| Colour | Monochrome green, 4-bit (16 levels). White = brightest green, black = off |
+| Connectivity | Bluetooth LE 5.2 |
+| Audio input | Four-mic array, single 16 kHz PCM stream |
+| Touch | Temple touchpads: press, double press, swipe up/down, long press and release |
+| R1 ring (optional) | Same gestures as the temples |
+| Sensors | IMU (accelerometer/gyroscope), wearing detection |
+| Camera / speaker | None. The phone camera is reachable through the SDK |
+| Haptics | None |
