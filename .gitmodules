@@ -34,3 +34,6 @@
 [submodule "apps/routex"]
 	path = apps/routex
 	url = git@github.com:x6arnau/routex-even.git
+[submodule "apps/blackjack-game"]
+	path = apps/blackjack-game
+	url = git@github.com:x6arnau/blackjack-game-even.git
