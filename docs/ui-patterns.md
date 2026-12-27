@@ -1,8 +1,8 @@
 # UI patterns from real apps
 
-## Rounded action buttons
+## Low-latency hybrid HUD (native text controls + raster art)
 
-[Twenty One](../apps/blackjack-game/) uses a 288 × 46 image for the action row. Draw the selected label on a filled pill, outline the other choices and handle swipes through one native capture container. Cache each image independently. A selection change should only repaint the action row. Confirm against the revision visible on the glasses to avoid applying delayed taps to a new turn.
+On G2 hardware, `textContainerUpgrade` takes ~60 ms whereas `updateImageRawData` takes ~300–370 ms per tile. [Twenty One](../apps/blackjack-game/) keeps interactive controls (action bar, stake carousel and bet counters) in native text containers measured with `@evenrealities/pretext`, padding unselected labels with matching space widths so words stay stationary as `▶ ... ◀` moves — every swipe sends a single text upgrade and zero images. Image containers are reserved for compact bright-on-dark card tiles (pure black interiors avoid green optical bloom on G2 waveguides), cached independently with `level: 1` PNG encoding and queued behind text updates. Handle swipes through one full-screen native capture container and confirm taps against the revision painted on the glasses to avoid applying delayed taps to a new turn.
 
 Checked in simulator 0.9.5 on 2026-12-27 with SDK 0.0.16. See [UI libraries](ui-libraries.md) for the drawing API.
 
