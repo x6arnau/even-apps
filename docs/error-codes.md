@@ -1,5 +1,7 @@
 # Error codes
 
+Checked 2026-12-27 against `@evenrealities/even_hub_sdk/dist/index.d.ts` 0.0.16. See [page lifecycle](page-lifecycle.md) for call order. Check numeric startup results explicitly because `0` means success.
+
 ## Page creation (`StartUpPageCreateResult`)
 
 | Code | Meaning |

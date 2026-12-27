@@ -1,10 +1,12 @@
 # Even Realities G2 – development reference
 
-> **Sources:** a summary of the official [Even Hub developer docs](https://hub.evenrealities.com/docs/get-started/overview) plus community findings and notes from building the apps in this repo. When anything here disagrees with the official docs or with the SDK's `.d.ts` files, those win. Last checked against the official docs on **2026-12-04** (SDK 0.0.16, CLI 0.3.1, simulator 0.9.5).
+> **Sources:** a summary of the official [Even Hub developer docs](https://hub.evenrealities.com/docs/get-started/overview) plus community findings and notes from building the apps in this repo. When anything here disagrees with the official docs or with the SDK's `.d.ts` files, those win. Last checked against the official docs on **2026-12-27** (SDK 0.0.16, CLI 0.3.2 on npm, simulator 0.9.5).
 
 The G2 are smart glasses with dual micro-LED displays (one per lens), a four-mic array, temple touchpads and no camera or speaker. The optional R1 ring adds the same touch gestures. They pair with the phone over Bluetooth LE 5.2.
 
 ## Reference docs
+
+**Verification scope.** The checkout of Twenty One uses CLI 0.3.1, SDK 0.0.16, simulator 0.9.5, pretext 0.1.4 and even-toolkit 1.7.7. See [npm metadata](https://www.npmjs.com/package/@evenrealities/evenhub-cli) for published versions and `npm list --depth=0` for installed versions. The [official changelog](https://hub.evenrealities.com/docs/reference/changelog) may lag npm. Hardware and beta checks are tracked separately from documentation reviews.
 
 **Build**
 
@@ -17,8 +19,10 @@ The G2 are smart glasses with dual micro-LED displays (one per lens), a four-mic
 - [Networking](networking.md): `app.json` whitelist and CORS
 - [Background lifecycle](background-lifecycle.md): iOS vs Android suspension, what survives
 - [Error codes](error-codes.md): result codes and SDK validation errors
-- [UI patterns](ui-patterns.md): fake buttons, selection highlights, progress bars, image-based apps, page flipping
+- [UI patterns](ui-patterns.md): rounded controls, selection highlights, progress bars, image-based apps, page flipping
+- [UI libraries](ui-libraries.md) for HUD graphics, phone components and layout prototyping
 - [Browser UI](browser-ui.md): even-toolkit design system for the phone-side WebView page
+- [Widgets and notifications](packaging.md#widgets-and-notifications) for dashboard integration
 
 **Test and ship**
 
@@ -30,7 +34,7 @@ The G2 are smart glasses with dual micro-LED displays (one per lens), a four-mic
 
 | App | Description | Notes |
 |-----|-------------|-------|
-| [evenhub-templates](https://github.com/even-realities/evenhub-templates) | Official starters: `minimal`, `text-heavy`, `asr`, `image` | **Start here** |
+| [evenhub-templates](https://github.com/even-realities/evenhub-templates) | Official starters: `minimal`, `text-heavy`, `asr`, `image` | Reference examples. Use the repo scaffold for new submodules. |
 | [demo](https://github.com/nickustinov/demo-app-g2) | SDK feature showcase: all container types, max containers (4 img + 8 other), Unicode glyphs, events inspector | Community |
 | [chess](https://github.com/dmyster145/EvenChess) | Full app with tests, linting, modular architecture | Complex reference |
 | [reddit](https://github.com/fuutott/rdt-even-g2-rddit-client) | `app.json` packaging, API proxy, evenhub-cli integration | Packaging reference (older manifest format) |

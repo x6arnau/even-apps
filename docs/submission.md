@@ -2,6 +2,8 @@
 
 How a build moves from upload to the public store, and what Even Hub reviewers check. Manifest and CLI details are in [packaging](packaging.md).
 
+Checked 2026-12-27 against [app submission](https://hub.evenrealities.com/docs/ship/app-submission), [CLI app commands](https://hub.evenrealities.com/docs/cli/apps) and the [developer terms](https://support.evenrealities.com/hc/en-us/articles/15606676690703-Even-Hub-Developer-Platform-Terms-of-Service). Check current fields and upload limits in the signed-in portal before submitting.
+
 ## Build states
 
 Each build in the portal's **Builds** tab has a tag; clicking the tag changes its state.
@@ -35,7 +37,7 @@ A published version is permanent: you can't edit its manifest, replace its `.ehp
 - `package_id`: reverse-domain, lowercase, no hyphens/underscores, ≥ 2 segments, each starting with a letter.
 - `edition` is `"202601"`; `version` is plain `x.y.z`.
 - `name` ≤ 20 characters and **must not contain "Even" in any letter case** (e.g. "EvenDoc Reader", "Even Bible"; auto-rejected as first-party impersonation unless the app is officially affiliated with written approval).
-- `min_sdk_version` present (current review floor: `0.0.14`).
+- Set `min_sdk_version` to the exact SDK in the build. Check the portal for any minimum enforced at submission.
 - `entrypoint` exists in the build.
 - `permissions` is an array of `{ name, desc }` (+ `whitelist` for network) and **every permission is used in code** (`location` ↔ location APIs, `album` ↔ `pickImageFromAlbum`, `camera` ↔ `captureImageFromCamera`, `g2-microphone` / `phone-microphone` ↔ `audioControl` source).
 - New versions include a non-empty changelog.
@@ -44,13 +46,15 @@ A published version is permanent: you can't edit its manifest, replace its `.ehp
 
 - Icon legible (no noisy scribbles); foreground and background both supplied.
 - Icon and background image are **monochrome/greyscale** – colour assets are rejected.
-- Screenshots match what the app renders on the glasses (use the simulator's screenshot button).
+- Keep both store artwork layers nonempty. Use transparency around the foreground. Confirm layer dimensions and crop in the portal.
+- Export representative G2 screenshots from the [simulator](simulator.md). The repository keeps original 576 × 288 RGBA captures with brightness in alpha. Keep phone previews separate.
+- For games with simulated wagering, disclose virtual chips and any monetisation accurately. Confirm eligibility and classification with review before release.
 - Display name matches `app.json` `name` and what the glasses show.
 - No impersonation, unauthorised logos or keyword stuffing.
 
 ### Privacy
 
-- The privacy policy covers every requested permission.
+- Make the policy available before use. Identify the developer and contact route. Cover data categories, purpose, legal basis, recipients, storage, retention, user rights and deletion. Check each permission, even for an app that operates offline. Confirm the basis and disclosures with the publisher for each target market.
 - Any backend domains are documented and traceable to the developer.
 
 ### First run (no black screens)
@@ -97,7 +101,7 @@ Written per `supported_languages` locale when submitting: 1–3 lines, user-faci
 
 ## Pre-submission checklist
 
-1. `evenhub pack app.json dist -o myapp.ehpk -c` – manifest validates and `package_id` is available.
+1. `evenhub pack app.json dist -o myapp.ehpk --sdk-ver 0.0.16 -c` – use your installed SDK version. Confirm the ID in the portal and inspect the packaged manifest.
 2. Install as a **beta** build, lock the phone 5 minutes – the app stays alive and responsive.
 3. Root-page double-tap shows the system exit dialog and the WebView closes.
 4. Conversate (or another first-party app) starts without restarting the glasses.

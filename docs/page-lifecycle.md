@@ -1,5 +1,7 @@
 # Page lifecycle
 
+Checked 2026-12-27 against [Page Lifecycle](https://hub.evenrealities.com/docs/build/page-lifecycle) and SDK 0.0.16. Check [return codes](error-codes.md) before caching a render. Serialize image updates and discard queued frames for replaced layouts.
+
 ## `createStartUpPageContainer`
 
 Must be called **exactly once** at app startup. Establishes the initial page layout. Returns `StartUpPageCreateResult` (0=success, 1=invalid, 2=oversize, 3=outOfMemory).

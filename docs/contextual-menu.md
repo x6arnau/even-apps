@@ -1,6 +1,8 @@
 # Contextual menu
 
-Requires **SDK 0.0.14+** and **Even App 2.2.9+**. On older apps the menu declaration is silently ignored. When you pack, the CLI stamps the floor published by the SDK you built against: 2.2.9 for SDK 0.0.14, and 2.2.10 for 0.0.15+ (this repo pins 0.0.16). That floor is always at least 2.2.9, so those users are asked to update instead.
+Checked 2026-12-27 against [Contextual Menu](https://hub.evenrealities.com/docs/build/contextual-menu) and SDK 0.0.16. Check the installed SDK in each submodule. The version below refers to new scaffolded projects.
+
+Requires **SDK 0.0.14+** and **Even App 2.2.9+**. Older hosts may ignore the menu. The CLI uses the selected SDK's host requirement when packing. SDK 0.0.14 requires 2.2.9. SDK 0.0.15 and 0.0.16 require 2.2.10.
 
 The glasses OS raises a contextual menu when the user taps and then long-presses. An app can add its own **action items** to it. The user picks one, the app receives one event, and the menu closes.
 

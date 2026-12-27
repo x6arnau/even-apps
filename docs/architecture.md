@@ -1,5 +1,7 @@
 # Architecture
 
+Checked 2026-12-27 against [Architecture](https://hub.evenrealities.com/docs/get-started/architecture) and SDK 0.0.16.
+
 ## Overview
 
 The G2 are smart glasses with dual micro-LED displays (one per lens), a four-mic array, temple touchpads, an IMU and wearing detection. No camera, no speaker. The optional R1 ring is a second touch input with the same gestures. The glasses pair with the phone over Bluetooth LE 5.2.
@@ -17,7 +19,7 @@ The G2 are smart glasses with dual micro-LED displays (one per lens), a four-mic
 
 During development the WebView can load your local dev server instead of a packaged build (QR sideload, see [packaging](packaging.md#development-workflow)).
 
-**PWA alternative:** you can also host the app yourself and point users at its URL. That skips Even Hub packaging and review, but also the store.
+A hosted URL can be loaded by QR inside the Even Realities App. A regular browser can preview the companion UI but lacks the native G2 bridge. Test installed builds for [locked-phone operation](background-lifecycle.md).
 
 ### The SDK bridge
 

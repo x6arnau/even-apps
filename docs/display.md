@@ -1,5 +1,7 @@
 # Display and UI system
 
+Checked 2026-12-27 against [Display & UI System](https://hub.evenrealities.com/docs/build/display) and SDK 0.0.16. See [UI libraries](ui-libraries.md) and [UI patterns](ui-patterns.md) for raster controls. Measure native text and image fonts independently. Verify optical legibility on G2.
+
 ## Canvas
 
 576x288 pixels. Coordinate system: origin (0, 0) at top-left, X right, Y down. Green micro-LED display – all colours are converted to 4-bit greyscale (16 levels of green) by the host app before transmission. Border colour (`borderColor`) uses the 0–15 greyscale range on both text and list containers.

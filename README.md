@@ -28,7 +28,25 @@ git clone --recurse-submodules git@github.com:x6arnau/even-apps.git
 git submodule update --init --recursive
 ```
 
-This repo is a fork of [plungarini/even-apps](https://github.com/plungarini/even-apps) (remote `upstream`). The apps in `apps/` are in your own repos (`x6arnau/<app>-even`), copied with their history from plungarini's originals (remote `upstream` in each app).
+The original seven apps came from [plungarini/even-apps](https://github.com/plungarini/even-apps). [Submodule URLs](.gitmodules) point to x6arnau repositories. Routex and Twenty One were added separately. The root pins a commit for each app. Check `git submodule status` before updating.
+
+## Apps
+
+| App | Purpose |
+| --- | --- |
+| [Birdie](apps/birdie/) | Identify birds from sound |
+| [Blackjack](apps/blackjack/) | Strategy and counting trainer |
+| [Twenty One](apps/blackjack-game/) | Play blackjack on G2 with virtual chips and optional touch controls |
+| [Phase](apps/phase/) | Biorhythm display for entertainment |
+| [Reddit Feed](apps/reddit-feed/) | Browse feeds and comments |
+| [Routex](apps/routex/) | Walking and metro navigation in Barcelona |
+| [Smokeless](apps/smokeless/) | Log cigarettes and track patterns |
+| [The Void](apps/the-void/) | Counter based on global mortality estimates |
+| [This Day](apps/this-day/) | Daily historical events |
+
+[Platform documentation](docs/README.md) · [UI libraries for G2 and mobile](docs/ui-libraries.md) · [Release checklist](docs/submission.md)
+
+Inventory checked on 2026-12-27 against `.gitmodules`, app manifests, READMEs and scripts. Local submodule work may be ahead of the pinned versions.
 
 ## Prerequisites
 
@@ -36,7 +54,7 @@ This repo is a fork of [plungarini/even-apps](https://github.com/plungarini/even
 npm install -g @evenrealities/evenhub-cli @evenrealities/evenhub-simulator
 ```
 
-Node.js 20.17+ (Node 20), 22.13+ (Node 22) or 23.5+.
+Use Node 22.13+ on the 22.x line or a supported newer LTS. Check the app’s engine requirements too. The [CLI](docs/packaging.md) and [Vite](https://vite.dev/guide/) have different minimum versions.
 
 ### Claude Code
 
@@ -63,7 +81,7 @@ npm run qr         # QR code to load the app on the glasses
 npm run pack       # Build and package as .ehpk
 ```
 
-In apps with a `server/` folder (birdie, reddit-feed, this-day), `npm run dev` also prints the QR code and starts the wrangler backend on port 3001, so you don't need a separate `npm run qr`.
+In apps with a `server/` folder (birdie, routex, reddit-feed, this-day), `npm run dev` also prints the QR code and starts the wrangler backend on port 3001, so you don't need a separate `npm run qr`.
 
 ### Running an app in the simulator
 
@@ -77,13 +95,13 @@ npm run dev
 Then open the simulator from the repo root, passing the app name after `--`:
 
 ```bash
-npm run emulator -- <app-name>   # e.g. npm run emulator -- blackjack
+npm run emulator -- <app-name>   # e.g. npm run emulator -- blackjack-game
 npm run emulator -- --list       # list the available apps
 ```
 
-It polls `http://127.0.0.1:5173/` for up to 30 s and exits with "Timed out waiting for …" if the dev server doesn't answer, so start `npm run dev` first. Then it opens the simulator window. With no app name it uses the `APP_NAME` environment variable, or asks you to pick from a numbered list (if only one app exists it uses that one). `PORT` (default 5173), `SIM_HOST` (default 127.0.0.1) and `URL` (full URL) override the address. It warns you to start a backend yourself only when the app has a `server/package.json`. No current app has one: birdie, reddit-feed and this-day keep their backend in `server/` without its own `package.json`, and their `npm run dev` already starts it on port 3001. See [docs/simulator.md](./docs/simulator.md) for options and the automation API.
+It polls `http://127.0.0.1:5173/` for up to 30 s and exits with "Timed out waiting for …" if the dev server doesn't answer, so start `npm run dev` first. Then it opens the simulator window. With no app name it uses the `APP_NAME` environment variable, or asks you to pick from a numbered list (if only one app exists it uses that one). `PORT` (default 5173), `SIM_HOST` (default 127.0.0.1) and `URL` (full URL) override the address. It warns you to start a backend yourself only when the app has a `server/package.json`. No current app has one: birdie, routex, reddit-feed and this-day keep their backend in `server/` without its own `package.json`, and their `npm run dev` already starts it on port 3001. See [docs/simulator.md](./docs/simulator.md) for options and the automation API.
 
-Both forms of `npm run emulator` run `npx evenhub-simulator` inside the app folder, so they use the simulator version in that app's devDependencies, not the global install. The existing apps pin `^0.6.2` or `^0.7.x`, and those ranges never resolve to 0.9. The global install is only used when the app's dependencies are not installed. To get 0.9.x features such as the contextual menu and long press, update the app with `npm i -D @evenrealities/evenhub-simulator@latest`, or run the global binary directly: `evenhub-simulator http://localhost:5173/`.
+The root launcher runs `npx evenhub-simulator` in the selected app. Install dependencies there first. Routex and Twenty One target 0.9.5. The seven older apps declare 0.6.x or 0.7.x ranges. Run `npm list @evenrealities/evenhub-simulator` in the app before using newer automation or input features.
 
 Upload, beta testing and submission: see [docs/packaging.md](./docs/packaging.md) and [docs/submission.md](./docs/submission.md).
 

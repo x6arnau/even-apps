@@ -125,7 +125,7 @@ const user = await bridge.getUserInfo()
 
 ## Storage
 
-Three options, all scoped to your `package_id` (apps cannot read each other's data):
+Checked 2026-12-27 against [Device APIs](https://hub.evenrealities.com/docs/build/device-apis) and SDK 0.0.16. Browser storage follows the WebView origin. Development URLs can have different data from packaged builds. Test each installation and see [background behaviour](background-lifecycle.md).
 
 | Storage | Persistence | Use for |
 |---|---|---|
@@ -144,7 +144,7 @@ There is no `removeLocalStorage` method. To delete a key, write an empty string 
 
 ### Pattern: in-memory cache over bridge storage
 
-Bridge calls are async, which is awkward for synchronous UI reads. Pre-load keys into a `Map` at startup, read synchronously, write through in the background:
+Pre-load keys into a `Map`, read synchronously, await writes and surface failures to the caller. Serialize writes when order matters.
 
 ```typescript
 const cache = new Map<string, string>()
@@ -160,9 +160,9 @@ function getItem(key: string): string | null {
   return cache.get(key) ?? null
 }
 
-function setItem(bridge: EvenAppBridge, key: string, value: string): void {
+async function setItem(bridge: EvenAppBridge, key: string, value: string): Promise<void> {
+  if (!await bridge.setLocalStorage(key, value)) throw new Error('Storage write failed')
   cache.set(key, value)
-  void bridge.setLocalStorage(key, value).catch(() => {})
 }
 ```
 
@@ -177,7 +177,7 @@ function setItem(bridge: EvenAppBridge, key: string, value: string): void {
 - No programmatic scroll position control
 - No animations or transitions (simulate them by sequencing updates; ~800 ms per full-screen image)
 - No glasses camera (the phone camera is available via `captureImageFromCamera`)
-- No push notifications, no network while backgrounded
+- No guaranteed background WebView networking. The host can poll for [widget notifications](packaging.md#widgets-and-notifications).
 - Image containers are greyscale only (4-bit, 16 levels)
 
 For deeper hardware access (enterprise/government deployments) Even Realities works with partners directly: software@evenrealities.com.

@@ -1,37 +1,24 @@
 # Background lifecycle
 
-The app is a WebView inside the Even Realities App. When the phone locks or the Even app goes to the background, iOS and Android behave differently.
+The [host lifecycle guide](https://hub.evenrealities.com/docs/build/background-lifecycle) covers the plugin WebView. Behaviour depends on the platform, host version and loading mode. Test both resuming an existing session and launching a new WebView.
 
-| Platform | Engine | When backgrounded |
+| Resource | What can happen | Recovery |
 |---|---|---|
-| iOS | WKWebView | Keeps running; in-memory state survives |
-| Android | Chromium WebView | Keeps running until memory pressure; then the process is reclaimed and in-memory state is lost |
+| JavaScript and timers | iOS can suspend execution. Android may reclaim the host process. | Save each important change. Restore state and schedule pending work once. |
+| Storage | Browser storage belongs to an origin. URLs, resets or cleared data can change what is available. | Validate reads, check writes and await host-backed storage operations. See [device APIs](device-apis.md#storage). |
+| Network | Requests may stall and sockets may disconnect. | Check health on resume, reconnect and avoid duplicate side effects. |
+| Microphone and location | Capture or subscriptions may stop. | Restore only resources still needed. Use the same audio source and the last known location while waiting. |
+| Display and input | An overlay, reconnect or cold start can change what a user sees. | Check device status, rebuild visible state and discard inputs from expired decisions. |
 
-**Design for the Android case: assume the app can start cold at any time.**
-
-## What survives
-
-| Resource | On background / lock | What to do |
-|---|---|---|
-| `localStorage` | Survives (persisted to disk) | Store anything you must not lose, eagerly |
-| In-memory JS state | iOS: survives. Android: may be lost | Rebuild it from storage on launch |
-| Open WebSocket | iOS: usually holds. Android: usually dropped | Handle `close`; reconnect on resume |
-| `audioControl(true, …)` capture | Stops if suspended | Re-enable on foreground with the same `AudioInputSource` |
-| `startAppLocationUpdates(...)` | Stops if suspended | Re-arm on foreground; show the last cached fix meanwhile |
-| Network requests | Stall while suspended | Retry on resume |
+SDK 0.0.16 fixes duplicate timer callbacks. It requires Even App 2.2.10 or later. A timer alone cannot guarantee background execution. Persist state without relying on an exit callback. Dashboard [widgets](https://hub.evenrealities.com/docs/build/widgets) and [notifications](https://hub.evenrealities.com/docs/build/notifications) have separate host-managed lifecycles.
 
 ## Testing it
 
-- **QR sideload can't test this**: the dev WebView dies as soon as the phone backgrounds and usually shows a blank screen on resume.
-- Use a **beta build** (see [packaging](packaging.md#uploading-and-beta-testing)): install it, lock the phone for 5 minutes, then use the app from the glasses. Reviewers run exactly this check.
-- **Build against SDK 0.0.16 or later.** The SDK has handled WebView background keep-alive since 0.0.10, which includes wrapping `setTimeout`/`setInterval`. 0.0.16 fixes timer callbacks that could run more than once. On 0.0.x a caret range does not go past the patch version, so `^0.0.10` installs exactly 0.0.10. Run `npm install --save-exact @evenrealities/even_hub_sdk@0.0.16` before the locked-phone timer check, then keep `min_sdk_version` and `--sdk-ver` in line with the installed SDK (see [packaging](packaging.md#min_app_version-is-derived-cli-0114)). SDK 0.0.16 needs Even App 2.2.10+. For an optional keep-alive helper, see `even-toolkit/keep-alive` in [browser UI](browser-ui.md). The existing apps in `apps/` still pin 0.0.9/0.0.10. Don't bump them unless asked.
+Use the [beta procedure](https://hub.evenrealities.com/docs/test/beta-testing) for the locked-phone check. QR preview is useful for device input and transfer timing. It cannot establish background reliability.
 
-What reviewers expect with the phone locked and the Even app backgrounded:
+1. Install the intended beta. Launch from the glasses with the phone locked and the Even app in the background. Complete the primary task using the glasses or ring alone.
+2. Leave the app idle for two minutes and verify the next gesture has a visible result. Lock for five minutes and relaunch. Check saved state, timers, subscriptions and connection health.
+3. Unlock, switch to another phone app, then lock again. Test an Android cold start and an iOS resume. Check that setup is retained.
+4. Double-tap on the root screen, cancel once, then confirm. Verify the WebView closes and Conversate opens without a restart.
 
-- The app launched from the glasses renders in reasonable time – no infinite spinner, no black screen.
-- The core flow works end-to-end with glasses/ring input only, with visible feedback for every gesture.
-- Long-running single tasks (e.g. a timer) keep running and finish correctly.
-- After 2 minutes idle the app is still responsive.
-- Unlocking, using another phone app and re-locking doesn't affect the glasses session.
-
-See [submission](submission.md) for the full review rubric.
+Record host version, device, build and actual outcome for each run. See [submission](submission.md).
