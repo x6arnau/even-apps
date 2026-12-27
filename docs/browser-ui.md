@@ -1,6 +1,6 @@
 # Browser UI component library
 
-The companion settings/config page that runs in the WebView (not the glasses display) needs a UI component library. Use **[even-toolkit](https://github.com/fabioglimb/even-toolkit)** – a design system and component library built specifically for Even Realities G2 apps. It includes 55+ React components, 191 pixel-art icons, design tokens, and a glasses SDK bridge.
+[even-toolkit](https://github.com/fabioglimb/even-toolkit) provides React components, design tokens and icons for the companion WebView. Apps can also use its theme with their own controls. See [UI libraries](ui-libraries.md) for other options. The examples target version 1.7.7 installed in Twenty One. npm lists 1.8.0 as of 2026-12-27.
 
 NPM: <https://www.npmjs.com/package/even-toolkit>
 Demo: <https://even-demo.vercel.app>

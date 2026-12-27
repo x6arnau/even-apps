@@ -1,5 +1,7 @@
 # Input events
 
+Checked 2026-12-27 against [SDK changelog](https://hub.evenrealities.com/docs/reference/changelog) and SDK 0.0.16. Verify hardware-specific behaviour on G2.
+
 ## Input sources
 
 | Source | Gestures / data |
@@ -61,7 +63,7 @@ type EvenHubEvent = {
 Two things bypass that table and arrive whichever container is capturing:
 
 - **Contextual-menu selections** → `event.menuItemClickEvent`. See [contextual menu](contextual-menu.md).
-- **Long press** (`LONG_PRESS_EVENT` / `LONG_PRESS_RELEASE_EVENT`) → always `event.sysEvent`. The SDK 0.0.15+ changelog says long-press sysEvents preserve `eventSource` (right temple / ring / left temple); the official docs (written for SDK 0.0.14) still say it is absent, so don't rely on it.
+- **Long press** (`LONG_PRESS_EVENT` / `LONG_PRESS_RELEASE_EVENT`) → always `event.sysEvent`. SDK 0.0.15+ preserves `eventSource` when provided by the host.
 
 ## Long press
 
@@ -78,7 +80,7 @@ bridge.onEvenHubEvent((event) => {
 ```
 
 - Rebuilding the page mid-press still delivers the release event.
-- On SDK 0.0.15+ (Even App 2.2.10+) `event.sysEvent.eventSource` may tell you which input (right temple, left temple or ring) started the press, but the official docs still say it is absent, so treat it as a hint and don't rely on it.
+- On SDK 0.0.15+ (Even App 2.2.10+) `event.sysEvent.eventSource` may tell you which input (right temple, left temple or ring) started the press. Handle absent and unset values.
 - **Tap followed by a long press opens the OS contextual menu**, so whether a press reaches your app depends on which layer owns it. Treat long press as a shortcut, never the only way to reach a feature.
 - Simulator 0.9.0+ can simulate it (hold the control or use its keyboard shortcut); 0.9.1+ exposes it on the automation API.
 

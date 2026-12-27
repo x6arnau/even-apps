@@ -1,5 +1,7 @@
 # Networking
 
+Checked 2026-12-27 against [Networking](https://hub.evenrealities.com/docs/build/networking) and SDK 0.0.16. Verify hardware-specific behaviour on G2.
+
 Apps use the network like any web page – `fetch()`, `XMLHttpRequest`, WebSockets – from the WebView on the phone. Every request must pass **two independent checks**:
 
 1. **Even whitelist.** The destination origin must be in the `network` permission's `whitelist` in `app.json`. The Even Realities App blocks anything else before it leaves the WebView.
@@ -48,10 +50,10 @@ If you can't change a third-party API's CORS, proxy it through a server you cont
 1. Is the origin in `whitelist`? Re-pack and re-upload after changing it.
 2. Does the response carry `Access-Control-Allow-Origin`?
 3. Does the `OPTIONS` preflight return 2xx with the right `Allow-Methods` / `Allow-Headers`?
-4. Does the same request work with `curl`? If yes, it's CORS.
+4. Does the same request work with `curl`? A successful curl request checks reachability. Compare browser preflight, credentials, HTTP status, origin and response headers separately.
 
 ## Limits
 
-- No network while the WebView is suspended in the background; in-flight requests stall. WebSockets usually drop on Android. Reconnect on resume (see [background lifecycle](background-lifecycle.md)).
-- No push notifications to plugins.
+- Do not depend on network delivery during suspension. Requests may stall. WebSockets usually drop on Android. Reconnect on resume (see [background lifecycle](background-lifecycle.md)).
+- [Widget notifications](packaging.md#widgets-and-notifications) use host polling, separate from WebView networking.
 - No `window.open(url, '_system')` equivalent to open the system browser (yet).

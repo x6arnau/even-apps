@@ -11,7 +11,7 @@ npm install -g @evenrealities/evenhub-cli    # or -D per project and use `npx ev
 evenhub --version
 ```
 
-Requires Node.js 20.17+ (Node 20), 22.13+ (Node 22) or 23.5+. Binaries: `evenhub` and the alias `eh`. Version on npm as of 2026-12-04: **0.3.1** (the official docs describe 0.2.0; check `evenhub --help` for anything newer). 0.3.0 and 0.3.1 add no new commands or flags. The only change is that `evenhub pack` now validates Widget manifests, layouts and bindings before writing the `.ehpk` and stops if they are invalid. Since 0.3.1, a widget's `data` and optional `notify` must each declare an HTTPS `endpoint` and an integer `interval` of at least 60 s. Widgets are not documented officially yet (listed as "coming"), so this only matters if your build ships widget files. See the CLI's README changelog.
+The [CLI](https://www.npmjs.com/package/@evenrealities/evenhub-cli) publishes the engine range `^20.17.0 || ^22.13.0 || >=23.5.0`. The current npm version is **0.3.2** (2026-12-27). Check `npx evenhub --version` inside each app and use its installed command help. The binaries are `evenhub` and `eh`.
 
 | Area | Commands |
 |---|---|
@@ -62,7 +62,7 @@ Generate a starter with `evenhub init` (writes `app.json` only, not the Vite pro
 | `edition` | Yes | `"202601"` (current edition) |
 | `name` | Yes | ≤ 20 characters. Must not contain "Even" in any letter case (auto-rejected at review unless officially affiliated with written approval) |
 | `version` | Yes | `x.y.z` (`"1.0.0"`, not `"1.0"` or `"v1.0.0"`) |
-| `min_sdk_version` | Yes | Minimum SDK the app needs, e.g. `"0.0.16"`. Default to the installed SDK (the safe choice); lower it only deliberately, to the version that introduced the newest API you use. Raising it strands users on older firmware. Independent of `--sdk-ver`, which is always the installed SDK |
+| `min_sdk_version` | Yes | Minimum SDK the app needs, e.g. `"0.0.16"`. Default to the installed SDK (the safe choice); the [submission rubric](https://hub.evenrealities.com/docs/ship/app-submission) asks for a match. Independent of `--sdk-ver`, which is always the installed SDK |
 | `min_app_version` | No | Minimum Even Realities App. **Derived by the CLI at pack time** – only declare it to force a stricter floor |
 | `entrypoint` | Yes | HTML entry relative to the build folder (e.g. `index.html`) |
 | `permissions` | Yes | **Array** of permission objects (may be `[]`) |
@@ -158,6 +158,12 @@ evenhub testers                                            # tester status shoul
 - Credentials live in `~/.config/evenhub/` (`%APPDATA%/evenhub/` on Windows). Never commit them.
 
 Practical `.ehpk` size cap: ~10 MB.
+
+## Widgets and notifications
+
+The [Widgets guide](https://hub.evenrealities.com/docs/build/widgets) and [Notifications guide](https://hub.evenrealities.com/docs/build/notifications) specify Even Realities App 2.5.0+ and `min_sdk_version` 0.0.16+. This feature requirement exceeds the normal 2.2.10 floor derived from SDK 0.0.16. Check the host requirement when distributing an app that depends on widgets.
+
+Vite copies `public/widget/manifest.json` into `dist/widget/`. Use HTTPS endpoints for releases, with integer refresh intervals of at least 60 seconds for `data` and optional `notify`. Validate the packaged files and portal compatibility. Preview widgets in the host app. Notification tests require an installed build. A plugin without widgets needs none of these files.
 
 ## Distribution
 

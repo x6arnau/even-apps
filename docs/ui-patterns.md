@@ -1,6 +1,12 @@
 # UI patterns from real apps
 
-## Fake "buttons" with text cursor
+## Rounded action buttons
+
+[Twenty One](../apps/blackjack-game/) uses a 288 × 46 image for the action row. Draw the selected label on a filled pill, outline the other choices and handle swipes through one native capture container. Cache each image independently. A selection change should only repaint the action row. Confirm against the revision visible on the glasses to avoid applying delayed taps to a new turn.
+
+Checked in simulator 0.9.5 on 2026-12-27 with SDK 0.0.16. See [UI libraries](ui-libraries.md) for the drawing API.
+
+## Buttons with a text cursor
 
 Since there are no button widgets, apps simulate interactive items by appending action labels to text content and tracking a cursor position with `>` prefix:
 
@@ -67,7 +73,7 @@ const page = new CreateStartUpPageContainer({
 
 Note: a single image container can be up to 288×144 px. To cover the full 576×288 canvas, tile multiple image containers (e.g. a 2×2 grid of 288×144). Use a text container with `isEventCapture: 1` behind them for input.
 
-This gives you click, double-click, scroll-top and scroll-bottom events while the image is visible. Events arrive as `textEvent` (not `listEvent`), so adjust your event handler accordingly.
+This gives you click, double-click, scroll-top and scroll-bottom events while the image is visible. Listen for `textEvent` and handle `sysEvent` input as well. See [event routing](input-events.md).
 
 ## Dimmed secondary text
 

@@ -4,7 +4,7 @@ Guidance for AI coding agents (Claude Code, Codex, Cursor, etc.) working on the 
 
 > `CLAUDE.md` only imports this file. Edit **this** file (`AGENTS.md`); never duplicate its content elsewhere.
 
-**Source of truth.** The official developer docs at <https://hub.evenrealities.com/docs/> win over anything in this repo. The SDK's TypeScript definitions (`node_modules/@evenrealities/even_hub_sdk/**/*.d.ts`) are the authoritative API reference. This guide was last checked against the official docs and npm on **2026-12-04**.
+**Source of truth.** The official developer docs at <https://hub.evenrealities.com/docs/> win over anything in this repo. The SDK's TypeScript definitions (`node_modules/@evenrealities/even_hub_sdk/**/*.d.ts`) are the authoritative API reference. This guide was last checked against the official docs and npm on **2026-12-27**.
 
 ---
 
@@ -24,7 +24,7 @@ Even Apps is a **monorepo of independent Even Hub apps**, each managed as a Git 
 - The glasses only render UI containers and emit input events. No app code runs on them.
 - The SDK injects a JS bridge (`EvenAppBridge`) into the WebView; the app drives the display and receives input through it.
 - During development the WebView can load your local Vite dev server via a QR code (see [Development workflow](#development-workflow-per-app)).
-- Hosting the app yourself as a PWA is an alternative that skips Even Hub packaging and review.
+- A standalone website can preview the phone UI. The host bridge is needed for glasses input and display.
 
 ### Hardware at a glance
 
@@ -65,23 +65,25 @@ Root scripts:
 
 ### Submodule ownership
 
-The apps currently in `apps/` (birdie, blackjack, phase, reddit-feed, smokeless, the-void, this-day) are submodules of the user's own repositories, `x6arnau/<app>-even`. They were copied with full history (branches `master`, `develop`, `gh-pages` where present, and tags) from the original author **plungarini**, whose repos remain each submodule's `upstream` remote (read-only). `origin` in every submodule is the `x6arnau` repo, so commit and push there. New apps also go under `x6arnau`.
+[.gitmodules](.gitmodules) lists nine apps. Routex and Twenty One (`apps/blackjack-game`) use SDK 0.0.16. The original seven (birdie, blackjack, phase, reddit-feed, smokeless, the-void, this-day) came from plungarini. Treat upstream as read-only. Use the x6arnau remotes for authorised work.
 
-The root repo pins each app to the commit it had in the original monorepo plus a README fix, on branch `docs/readme-fixes`. Each repo's `develop` is plungarini's latest (16–45 commits newer than the pinned commit); moving an app to it (`npm run update` or `git -C apps/<app> merge`) is a deliberate upgrade. GitHub Actions are disabled in `reddit-feed-even` and `smokeless-even` (their deploy workflows need the original secrets); re-enable them in the repo settings if needed.
+Check current pins with `git submodule status` and remotes with `git -C apps/<name> remote -v`. The update script merges remote changes across projects. Avoid running it for a single-app task.
 
-These apps predate the current manifest and packaging rules, so don't use their `app.json` or `package.json` as a template, and don't "fix" them unless asked. Known gaps: `min_sdk_version` is `0.0.9`/`0.0.10` (below the `0.0.14` review floor); the SDK uses a caret range (`^0.0.9`/`^0.0.10`) instead of an exact pin; `min_app_version` is hand-set (`2.1.1`, or `0.1.0` in this-day); the networked apps (birdie, reddit-feed, smokeless, the-void, this-day) declare `network` without a `whitelist`; the CLI devDependency is `^0.1.11`–`^0.1.13` and `pack` omits `--sdk-ver`. Before re-submitting one (when asked), bring it in line with the rules below.
+The original seven apps predate the current manifest and packaging rules, so don't use their `app.json` or `package.json` as a template, and don't "fix" them unless asked. Known gaps: `min_sdk_version` is `0.0.9`/`0.0.10`; the SDK uses a caret range (`^0.0.9`/`^0.0.10`) instead of an exact pin; `min_app_version` is hand-set (`2.1.1`, or `0.1.0` in this-day); the networked apps (birdie, reddit-feed, smokeless, the-void, this-day) declare `network` without a `whitelist`; the CLI devDependency is `^0.1.11`–`^0.1.13` and `pack` omits `--sdk-ver`. Before re-submitting one (when asked), bring it in line with the rules below.
 
 ---
 
 ## Technology Stack
 
-| Layer      | Package                            | Latest on npm (2026-12-04) |
+| Layer      | Package                            | Latest on npm (2026-12-27) |
 | ---------- | ---------------------------------- | -------------------------- |
 | SDK        | `@evenrealities/even_hub_sdk`      | `0.0.16`                   |
-| CLI        | `@evenrealities/evenhub-cli`       | `0.3.1`                    |
+| CLI        | `@evenrealities/evenhub-cli`       | `0.3.2`                    |
 | Simulator  | `@evenrealities/evenhub-simulator` | `0.9.5`                    |
 | Text layout helper | `@evenrealities/pretext`   | `0.1.4`                    |
-| Web UI kit (community) | `even-toolkit`         | `1.7.7`                    |
+| Web UI kit (community) | `even-toolkit`         | `1.8.0`                    |
+
+See [UI libraries](docs/ui-libraries.md) for g2-kit, Glyph, even-toolkit and design tools. The table shows registry releases. For example, Twenty One currently locks CLI 0.3.1 and even-toolkit 1.7.7.
 
 Check current versions with `npm view <package> version` before pinning. The official docs recommend an **exact pin** of the SDK for shipped apps (`"0.0.16"`, not `^0.0.16`) and reading the [changelog](https://hub.evenrealities.com/docs/reference/changelog) before every bump.
 
@@ -199,7 +201,7 @@ This is the `npm run create-app` layout. Apps from the official templates (Optio
 | `edition`             | Exactly `"202601"`.                                                                                          |
 | `name`                | ≤ 20 characters. **Must not contain "Even"** (auto-rejected as impersonation).                               |
 | `version`             | `x.y.z` semver, no `v` prefix, no pre-release suffix. Published versions are immutable.                      |
-| `min_sdk_version`     | **Required.** Match the installed SDK (`npm list @evenrealities/even_hub_sdk`). Review floor: `0.0.14`.      |
+| `min_sdk_version`     | **Required.** Match the installed SDK (`npm list @evenrealities/even_hub_sdk`). Check the portal for additional constraints.      |
 | `min_app_version`     | **Don't set it.** The CLI derives it from the SDK at pack time. Only declare it to pin a stricter floor.     |
 | `entrypoint`          | Must exist inside the build folder (e.g. `dist/index.html`).                                                 |
 | `permissions`         | **Array of objects**, never a map. Can be `[]`. See below.                                                   |
@@ -243,7 +245,7 @@ Pass `--sdk-ver` matching the installed SDK; without it the CLI derives `min_app
 | Simulator                 | `npm run dev` + `npm run emulator` (or `npm run emulator -- <app>` from root) | Layout, copy and event logic, no hardware |
 | QR sideload (hardware)    | `npm run dev` + `npm run qr`                               | Real input/BLE timing with hot reload          |
 | Private build             | `npm run pack` → `evenhub create` / `evenhub upload`       | Installing the packaged app on your own phone  |
-| Beta build                | `evenhub promote <version> --to beta` + testers            | Production-equivalent; required before review  |
+| Beta build                | `evenhub promote <version> --to beta` + testers            | Use for locked-phone review testing  |
 
 - The phone must reach the dev server over the LAN (use the LAN IP, not `localhost`).
 - QR sideload dies when the phone locks or backgrounds the Even app. Only beta builds validate locked-phone behaviour.
@@ -313,8 +315,7 @@ bridge.onEvenHubEvent((event) => {
 	const menuItemID = event.menuItemClickEvent?.itemID; // itemID is optional in the SDK types
 	if (menuItemID !== undefined) return handleMenu(menuItemID);
 
-	// Long press (SDK 0.0.14+) — always on sysEvent. The SDK 0.0.15+ changelog says it keeps
-	// eventSource (right temple / ring / left temple); the official docs say it's absent, so don't rely on it.
+	// Long press arrives in sysEvent. SDK 0.0.15+ preserves eventSource when supplied.
 	const sysType = event.sysEvent?.eventType;
 	if (sysType === OsEventTypeList.LONG_PRESS_EVENT) return onLongPressStart();
 	if (sysType === OsEventTypeList.LONG_PRESS_RELEASE_EVENT) return onLongPressEnd();
@@ -439,7 +440,7 @@ Full details: `docs/device-apis.md`.
 - Works with the **phone locked** and the Even app backgrounded (test with a beta build, locked for 5 minutes).
 - Every gesture gets visible feedback; app is still responsive after 2 minutes idle.
 - Only used permissions are declared; the privacy policy covers all of them.
-- Icon and store art are monochrome; screenshots come from the simulator and match the device.
+- Supply a 24×24 transparent / opaque `#F4F4F4` icon in complete 2×2 blocks, monochrome foreground and background art, representative simulator captures, a public privacy policy and support contact.
 
 Full rubric: `docs/submission.md`.
 
@@ -510,7 +511,7 @@ The repo ships its Claude Code configuration in `.claude/settings.json` (committ
   - Manual install if needed: `claude plugin marketplace add even-realities/everything-evenhub --scope project` then `claude plugin install everything-evenhub@everything-evenhub --scope project`.
   - **Repo conventions win over the plugin:** create apps with `npm run create-app` (not the `quickstart`/`template` skills, which don't register submodules or follow this repo's two-layer layout), and follow this file for git rules.
   - Use `sdk-reference`, `cli-reference`, `glasses-ui`, `handle-input`, `font-measurement` and `design-guidelines` freely for API lookups and UI work.
-  - Don't trust `background-state`'s API: it imports `setBackgroundState`/`onBackgroundRestore`, which SDK 0.0.16 does not export, so the code won't compile. Persist important state to `localStorage` eagerly and rebuild on relaunch (see `docs/background-lifecycle.md`). `widgets` and `notifications` are newer than the official docs: they need Even Realities App 2.5.0+ and SDK 0.0.16+, use a `widget/manifest.json` flow the docs don't cover yet, and the simulator can't preview them. Use them only when the user asks, and check the installed SDK `.d.ts` before relying on any API a skill names.
+  - Don't trust `background-state`'s API: it imports `setBackgroundState`/`onBackgroundRestore`, which SDK 0.0.16 does not export, so the code won't compile. Persist important state to `localStorage` eagerly and rebuild on relaunch (see `docs/background-lifecycle.md`). [Widgets](https://hub.evenrealities.com/docs/build/widgets) and [notifications](https://hub.evenrealities.com/docs/build/notifications) require Even Realities App 2.5.0+ and SDK 0.0.16+. See [packaging](docs/packaging.md) for `widget/manifest.json` and device testing.
 
 Machine prerequisites (once per computer):
 
